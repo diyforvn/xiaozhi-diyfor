@@ -324,6 +324,7 @@
 #include "lamp_controller.h"
 #include "led/single_led.h"
 #include "assets/lang_config.h"
+#include "settings.h"
 
 #include <esp_log.h>
 #include <esp_system.h>
@@ -340,10 +341,9 @@
 #if defined(CONFIG_DIYFOR_XZ_M_DISPLAY_OLED)
 #include "display/oled_display.h"
 #include "mochi_display.h"
-#include "settings.h"
 #include <esp_lcd_panel_sh1106.h>
 #elif defined(CONFIG_DIYFOR_XZ_M_DISPLAY_LCD)
-#include "display/lcd_display.h"
+#include "robot_eyes/eyes_display.h"
 #include <driver/spi_common.h>
 #if defined(LCD_TYPE_ILI9341_SERIAL)
 #include <esp_lcd_ili9341.h>
@@ -356,6 +356,20 @@
 #endif
 
 #define TAG "DIYforXzMBoard"
+
+static std::string GetFaceMode() {
+    Settings settings("board", false);
+    const std::string saved = settings.GetString("face", "");
+    if (saved == "default" || saved == "xiaozhi" || saved == "original") return "xiaozhi";
+    if (saved == "mochi") return "mochi";
+    if (saved == "robot" || saved == "custom") return "robot";
+    if (!saved.empty()) return "xiaozhi";
+#ifdef CONFIG_ROBOT_BASE_ENABLE
+    return "robot";
+#else
+    return "xiaozhi";
+#endif
+}
 
 class DiyforXzMBoard : public WifiBoard {
 private:
@@ -419,14 +433,13 @@ private:
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel_, false));
         ESP_ERROR_CHECK(esp_lcd_panel_disp_on_off(panel_, true));
 
-        Settings settings("board", false);
-        const std::string face = settings.GetString("face", "mochi");
-        if (face == "default") {
-            display_ = new OledDisplay(panel_io_, panel_, DISPLAY_WIDTH, DISPLAY_HEIGHT,
-                                       DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
-        } else {
+        const std::string face = GetFaceMode();
+        if (face == "mochi" || face == "robot") {
             display_ = new MochiDisplay(panel_io_, panel_, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                         DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
+        } else {
+            display_ = new OledDisplay(panel_io_, panel_, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+                                       DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);
         }
 #ifdef SH1106
         // Preserve the legacy SH1106 image polarity; the IDF 6 driver corrected
@@ -475,9 +488,15 @@ private:
         ESP_ERROR_CHECK(esp_lcd_panel_invert_color(panel, DISPLAY_INVERT_COLOR));
         ESP_ERROR_CHECK(esp_lcd_panel_swap_xy(panel, DISPLAY_SWAP_XY));
         ESP_ERROR_CHECK(esp_lcd_panel_mirror(panel, DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y));
-        display_ = CreateSpiLcdDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+        if (GetFaceMode() == "robot") {
+            display_ = new EyesDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
                                        DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
                                        DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        } else {
+            display_ = new SpiLcdDisplay(panel_io, panel, DISPLAY_WIDTH, DISPLAY_HEIGHT,
+                                         DISPLAY_OFFSET_X, DISPLAY_OFFSET_Y, DISPLAY_MIRROR_X,
+                                         DISPLAY_MIRROR_Y, DISPLAY_SWAP_XY);
+        }
     }
 #endif
 
@@ -529,15 +548,23 @@ private:
     void InitializeTools() {
         static LampController lamp(LAMP_GPIO);
 
-#if defined(CONFIG_DIYFOR_XZ_M_DISPLAY_OLED)
         McpServer::GetInstance().AddTool(
             "self.screen.switch_face",
-            "Save the display face as 'default' or 'mochi' and restart to apply it.",
-            PropertyList({Property("face", kPropertyTypeString)}),
+            "Choose 'xiaozhi' for the original face, 'mochi' for Mochi, or 'robot' for robot mode. "
+            "Robot mode uses Mochi on OLED and animated robot eyes on TFT LCD. "
+            "The selection is saved and applied after restart.",
+            PropertyList({Property("face", kPropertyTypeString, "xiaozhi")}),
             [](const PropertyList& properties) -> ReturnValue {
-                const auto face = properties["face"].value<std::string>();
-                if (face != "default" && face != "mochi") {
-                    return std::string("unknown face: ") + face;
+                const auto requested = properties["face"].value<std::string>();
+                std::string face;
+                if (requested == "xiaozhi" || requested == "default" || requested == "original") {
+                    face = "xiaozhi";
+                } else if (requested == "mochi") {
+                    face = "mochi";
+                } else if (requested == "robot" || requested == "custom") {
+                    face = "robot";
+                } else {
+                    return std::string("unknown face: ") + requested + "; use xiaozhi, mochi, or robot";
                 }
                 Settings settings("board", true);
                 settings.SetString("face", face);
@@ -545,9 +572,12 @@ private:
                     vTaskDelay(pdMS_TO_TICKS(1500));
                     esp_restart();
                 }, "restart_delay", 2048, nullptr, 5, nullptr);
-                return std::string("Saved display face: ") + face;
+                if (face == "robot") {
+                    return std::string("Saved robot face; OLED uses Mochi and TFT LCD uses animated robot eyes");
+                }
+                return face == "mochi" ? std::string("Saved Mochi face; available on OLED")
+                                        : std::string("Saved original Xiaozhi face");
             });
-#endif
     }
 
 public:

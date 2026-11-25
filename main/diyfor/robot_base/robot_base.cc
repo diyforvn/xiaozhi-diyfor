@@ -28,6 +28,12 @@ static constexpr bool kBmi160Enabled = true;
 static constexpr bool kBmi160Enabled = false;
 #endif
 
+#if defined(CONFIG_ROBOT_BLIND_REVERSE) && CONFIG_ROBOT_BLIND_REVERSE
+static constexpr bool kBlindReverseEnabled = true;
+#else
+static constexpr bool kBlindReverseEnabled = false;
+#endif
+
 static inline int64_t NowMs() { return esp_timer_get_time() / 1000; }
 
 static const char* MotionStateName(robot::MotionState state) {
@@ -152,6 +158,11 @@ bool RobotBase::Init(i2c_master_bus_handle_t i2c_bus) {
         motors_.SetForwardInhibit(true);
         guard_.SetHazardCallback([this](robot::Hazard h) {
             motors_.SetForwardInhibit(h != robot::Hazard::kNone);
+            if (h == robot::Hazard::kCliff) {
+                // A pivot can still sweep the front wheels toward the edge. Brake
+                // both wheels first; the controller then runs the bounded retreat.
+                motors_.Brake();
+            }
             if (h == robot::Hazard::kSensorFault) motors_.SetMotionInhibit(true);
         });
         guard_ok = guard_.Init(i2c_bus, gc);
@@ -179,6 +190,7 @@ bool RobotBase::Init(i2c_master_bus_handle_t i2c_bus) {
     ic.lift_tilt_deg = CONFIG_ROBOT_BMI160_LIFT_TILT_DEG;
     ic.release_impact_g = CONFIG_ROBOT_BMI160_RELEASE_IMPACT_MG / 1000.0f;
     ic.release_delta_g = CONFIG_ROBOT_BMI160_RELEASE_DELTA_MG / 1000.0f;
+    ic.floor_sensor_enabled = kVl53l0xEnabled;
     // Older IDF 6 menuconfig snapshots allowed 500 mg, but MotionClassifier
     // requires at least 1.0 g. Repair stale sdkconfig values so boot calibration
     // still succeeds, and guide users toward the supported menuconfig range.
@@ -207,7 +219,7 @@ bool RobotBase::Init(i2c_master_bus_handle_t i2c_bus) {
     RegisterTools();
     RobotEmotionHook::Set([this](const char* e) { OnEmotion(e); });
     RobotEmotionHook::SetEmotionResolver([this](const char* e) {
-        if (MotionHeld()) return std::string("shocked");
+        if (MotionHeld()) return std::string("scared");
         return e ? std::string(e) : std::string("neutral");
     });
     RobotEmotionHook::SetStateHandler([this](DeviceState state) { OnDeviceState(state); });
@@ -274,7 +286,7 @@ void RobotBase::OnDeviceState(DeviceState state) {
     } else {
         motors_.SetMotionInhibit(true);
     }
-    if (MotionHeld()) SetFace("shocked");
+    if (MotionHeld()) SetFace("scared");
     last_device_state_ = state;
     xSemaphoreGive(mu_);
 }
@@ -282,7 +294,7 @@ void RobotBase::OnDeviceState(DeviceState state) {
 void RobotBase::SetFace(const char* emotion) {
     auto* display = Board::GetInstance().GetDisplay();
     if (!display || !emotion) return;
-    const std::string face = MotionHeld() ? "shocked" : emotion;
+    const std::string face = MotionHeld() ? "scared" : emotion;
     // Display calls belong to the main task, like application.cc does it.
     Application::GetInstance().Schedule([display, face]() { display->SetEmotion(face.c_str()); });
 }
@@ -533,6 +545,10 @@ void RobotBase::RegisterTools() {
                         return std::unexpected("Sensor calibration is in progress");
                     }
                     std::string d = p["direction"].value<std::string>();
+                    if (d == "backward" && !kBlindReverseEnabled) {
+                        return std::unexpected(
+                            "Reverse is disabled in menuconfig because no rear-facing range sensor is configured");
+                    }
                     int s = p["speed"].value<int>();
                     uint32_t ms = (uint32_t)p["duration_ms"].value<int>();
                     int l, r;

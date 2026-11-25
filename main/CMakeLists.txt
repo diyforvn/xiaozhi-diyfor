@@ -1010,6 +1010,12 @@ list(APPEND SOURCES ${BOARD_SOURCES})
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_XZ_M_DISPLAY_OLED)
     list(APPEND SOURCES "diyfor/application/mochi_display.cc")
 endif()
+if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_XZ_M_DISPLAY_LCD)
+    list(APPEND SOURCES
+        "diyfor/robot_eyes/eyes_display.cc"
+        "diyfor/robot_eyes/eyes_render.cc"
+    )
+endif()
 
 # DIYfor modules are isolated under main/diyfor. Keep the robot firmware
 # optional so the voice assistant can also build for the board without motors.
@@ -1048,7 +1054,6 @@ if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M)
     endif()
     if(CONFIG_ENABLE_WIKIPEDIA_TOOL)
         list(APPEND SOURCES "diyfor/application/wikipedia_tool.cc")
-        list(APPEND DIYFOR_PRIV_REQUIRES_EXTRA esp_http_client esp-tls)
     endif()
     if(CONFIG_ENABLE_MUSIC_PLAYER OR CONFIG_ENABLE_STORY_PLAYER)
         list(APPEND SOURCES "diyfor/application/media_library.cc")
@@ -1066,11 +1071,10 @@ if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M)
     endif()
     if(CONFIG_MCP_ENABLE_TRAFFIC_CAM_TOOLS)
         list(APPEND SOURCES "diyfor/application/traffic_cam.cc")
-        list(APPEND DIYFOR_PRIV_REQUIRES_EXTRA espressif__esp_jpeg esp_http_client esp-tls)
+        list(APPEND DIYFOR_PRIV_REQUIRES_EXTRA espressif__esp_jpeg)
     endif()
     if(CONFIG_MCP_ENABLE_CRYPTO_TOOLS)
         list(APPEND SOURCES "diyfor/application/market_crypto.cc")
-        list(APPEND DIYFOR_PRIV_REQUIRES_EXTRA esp_http_client esp-tls)
     endif()
 endif()
 
@@ -1283,6 +1287,7 @@ idf_component_register(SRCS ${SOURCES}
                         esp_psram
                         esp_netif
                         esp_eth
+                        esp_http_client
                         esp_adc
                         esp_driver_gpio
                         esp_driver_uart

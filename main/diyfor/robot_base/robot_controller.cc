@@ -104,7 +104,7 @@ void RobotController::StartReflex(Hazard h) {
     man_ms_ = 0;                 // a reflex cancels manual driving
     wan_.Stop();
     wander_pause_ms_ = 800;
-    if (cfg_.face_reaction) pending_face_ = (h == Hazard::kCliff) ? "shocked" : "surprised";
+    if (cfg_.face_reaction) pending_face_ = (h == Hazard::kCliff) ? "scared" : "angry";
 
     // stuck detection: 6 reflexes within 20 s => stop moving for a while
     for (int i = 0; i < 5; i++) reflex_hist_[i] = reflex_hist_[i + 1];
@@ -134,7 +134,10 @@ ControllerOutput RobotController::Tick(const ControllerInput& in) {
 
     auto gate = [&](int& a, int& b) {
         if (!loco_ok || (quiet && !manual_intent && !wander_intent) || stuck_ms_ > 0) { a = 0; b = 0; }
-        if (!cfg_.blind_reverse && a + b < 0) { a = 0; b = 0; }
+        // A short retreat is part of the cliff safety reflex itself. Keep the
+        // blind-reverse option for ordinary behaviors, but don't cancel this escape.
+        const bool cliff_retreat = reflex_active_ && ref_.behavior() == &kReflexCliff;
+        if (!cfg_.blind_reverse && !cliff_retreat && a + b < 0) { a = 0; b = 0; }
     };
 
     int l = 0, r = 0;
@@ -224,23 +227,30 @@ ControllerOutput RobotController::Tick(const ControllerInput& in) {
         l = r = 0;
         mode = Mode::kHeld;
     }
+    const bool cliff_retreat_active = reflex_active_ && ref_.behavior() == &kReflexCliff;
 
     // ---- final safety stage -------------------------------------------------
     // 1) contiguous reverse cap (nothing looks behind the robot)
-    bool want_rev = (l + r) < 0;
-    if (rev_block_ms_ > 0) {
-        rev_block_ms_ -= (int32_t)dt;
-        if (want_rev) { l = 0; r = 0; want_rev = false; }
-    }
-    if (want_rev) {
-        rev_run_ms_ += dt;
-        if (rev_run_ms_ > cfg_.reverse_max_ms) {
-            l = 0; r = 0;
-            rev_block_ms_ = 600;
+    if (cliff_retreat_active) {
+        // The reflex has its own 450 ms reverse budget; do not let an earlier
+        // ordinary reverse command suppress this escape maneuver.
+        rev_run_ms_ = 0;
+    } else {
+        bool want_rev = (l + r) < 0;
+        if (rev_block_ms_ > 0) {
+            rev_block_ms_ -= (int32_t)dt;
+            if (want_rev) { l = 0; r = 0; want_rev = false; }
+        }
+        if (want_rev) {
+            rev_run_ms_ += dt;
+            if (rev_run_ms_ > cfg_.reverse_max_ms) {
+                l = 0; r = 0;
+                rev_block_ms_ = 600;
+                rev_run_ms_ = 0;
+            }
+        } else {
             rev_run_ms_ = 0;
         }
-    } else {
-        rev_run_ms_ = 0;
     }
     // 2) never drive net-forward while the guard reports anything but a clear floor
     if (in.sensor_ok && in.hazard != Hazard::kNone) RemoveNetForward(l, r);

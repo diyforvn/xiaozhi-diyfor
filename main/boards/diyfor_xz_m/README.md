@@ -21,4 +21,6 @@ Current pin map:
 
 Robot Base is optional and disabled by default. Enable it only after checking the motor/servo wiring in `main/diyfor/robot_base/ROBOT_BASE.md`; the OLED touch input and the default servo GPIO both use GPIO47, so that pin must be reassigned or the touch input disabled before enabling both. Automation schedules and scenes are separately optional under **DIYfor schedules and scenes**.
 
+The display starts with the original Xiaozhi face unless Robot Base is enabled and no face choice has been saved. In that case it starts in robot mode. The `self.screen.switch_face` MCP tool accepts `xiaozhi`, `mochi`, or `robot`; the saved choice applies after restart. OLED supports the Mochi renderer, while TFT LCD supports animated robot eyes, so robot mode selects the face renderer available for the chosen panel. A saved face choice takes precedence over the Robot Base default.
+
 Keep future changes in their owning layer: board-only pin and panel setup in this directory, shared robot controllers in `main/diyfor/robot_base/`, scheduling and scenes in `main/diyfor/automation/`, and optional application tools in `main/diyfor/application/`. Add each new source to the corresponding feature block in `main/CMakeLists.txt` and add its configuration under the DIYfor section in `main/Kconfig.projbuild`.

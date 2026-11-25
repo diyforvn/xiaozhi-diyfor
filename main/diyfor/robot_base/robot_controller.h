@@ -11,7 +11,7 @@ struct ControllerConfig {
     bool blind_reverse = true;        // allow reversing (there is no rear sensor)
     uint16_t reverse_max_ms = 700;    // max contiguous reverse time
     uint32_t emotion_max_ms = 90000;  // an emotion behavior falls back to neutral after this
-    bool face_reaction = true;        // ask the display for surprised/shocked on reflex
+    bool face_reaction = true;        // show scared for cliffs and angry for obstacles
     int listening_head = 15;          // head pose while listening
 };
 

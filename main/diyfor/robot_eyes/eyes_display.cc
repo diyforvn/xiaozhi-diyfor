@@ -190,10 +190,9 @@ void EyesDisplay::StopEyes() {
   }
 }
 
-void EyesDisplay::SetEmotion(const char* emotion) {
+bool EyesDisplay::SetEmotion(const char* emotion) {
   if (!running_) {  // mắt chưa chạy -> dùng UI emoji mặc định
-    SpiLcdDisplay::SetEmotion(emotion);
-    return;
+    return SpiLcdDisplay::SetEmotion(emotion);
   }
   if (emotion == nullptr) emotion = "neutral";
   bool changed;
@@ -205,6 +204,7 @@ void EyesDisplay::SetEmotion(const char* emotion) {
     engine_.SetEmotion(emotion);
   }
   if (changed) engine_.TriggerBlink();  // chớp 1 cái cho chuyển cảm xúc tự nhiên
+  return true;
 }
 
 void EyesDisplay::SetActivity(EyesActivity activity) {

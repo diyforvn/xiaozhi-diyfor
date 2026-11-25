@@ -64,7 +64,7 @@ class EyesDisplay : public SpiLcdDisplay {
   void SetStatus(const char* status) override;
 
   // Ghi đè: map cảm xúc xiaozhi -> biểu cảm mắt robot.
-  void SetEmotion(const char* emotion) override;
+  bool SetEmotion(const char* emotion) override;
 
   // Tiết kiệm điện: dừng render khi vào power save.
   void SetPowerSaveMode(bool on) override;

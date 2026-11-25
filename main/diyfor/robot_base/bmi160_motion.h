@@ -21,6 +21,7 @@ public:
         float lift_tilt_deg = 30;
         float release_impact_g = 1.2f;
         float release_delta_g = 0.35f;
+        bool floor_sensor_enabled = false;
     };
     using EventCallback = std::function<void(robot::MotionEvent)>;
 

@@ -46,7 +46,10 @@ Hazard HazardClassifier::Feed(uint16_t raw_mm, bool io_ok) {
         pend_n_ = 1;
     }
     uint8_t need = cfg_.enter_count;
-    if (cand == Hazard::kNone) need = cfg_.clear_count;
+    // A cliff/no-echo must stop forward motion on the first sample. Debouncing
+    // this hazard lets a fast robot travel farther before the hardware brake.
+    if (cand == Hazard::kCliff) need = 1;
+    else if (cand == Hazard::kNone) need = cfg_.clear_count;
     else if (cand == Hazard::kSensorFault) need = cfg_.fault_count;
     if (pend_n_ >= need) cur_ = cand;
     return cur_;
@@ -130,7 +133,7 @@ bool MotionClassifier::Calibrate(const Acceleration* samples, size_t count, uint
 }
 
 MotionSnapshot MotionClassifier::Feed(const Acceleration& sample, uint32_t dt_ms, bool robot_stationary,
-                                      bool robot_on_calibrated_floor) {
+                                      bool robot_on_calibrated_floor, bool floor_sensor_enabled) {
     MotionSnapshot out;
     out.state = state_;
     if (state_ == MotionState::kUncalibrated) return out;
@@ -187,18 +190,24 @@ MotionSnapshot MotionClassifier::Feed(const Acceleration& sample, uint32_t dt_ms
         stable_ms_ = stable_gravity && delta < 0.12f ? stable_ms_ + dt_ms : 0;
         if (stable_ms_ >= 600) {
             state_ = MotionState::kHeld;
-            // Lift/handling impulses from the pickup phase are not evidence that
-            // the robot was set down. Only accept a new impact after it is held.
+            // Lift/handling impulses from pickup are not evidence of set-down.
+            // The new impact is used only when no floor sensor is available.
             impact_seen_ = false;
             stable_ms_ = 0;
             out.event = MotionEvent::kHeld;
         }
     } else if (state_ == MotionState::kHeld) {
         if (!robot_on_calibrated_floor) left_floor_after_pickup_ = true;
-        if (magnitude >= release_impact_g_ || delta >= release_delta_g_) impact_seen_ = true;
-        const bool returned_to_rest = (impact_seen_ || (left_floor_after_pickup_ && robot_on_calibrated_floor)) &&
-                                      !tilted &&
-                                      magnitude >= 0.82f && magnitude <= 1.18f;
+        if (!floor_sensor_enabled && (magnitude >= release_impact_g_ || delta >= release_delta_g_)) {
+            impact_seen_ = true;
+        }
+        // When the range sensor is available, hand movement is not enough to
+        // release the hold: require an observed departure from and return to floor.
+        const bool set_down_confirmed = floor_sensor_enabled
+                                            ? left_floor_after_pickup_ && robot_on_calibrated_floor
+                                            : impact_seen_;
+        const bool returned_to_rest = set_down_confirmed && !tilted && magnitude >= 0.82f &&
+                                      magnitude <= 1.18f;
         stable_ms_ = returned_to_rest && delta < 0.12f ? stable_ms_ + dt_ms : 0;
         if (stable_ms_ >= 900) {
             state_ = MotionState::kResting;

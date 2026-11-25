@@ -206,7 +206,7 @@ void Bmi160Motion::Loop() {
 
         robot::MotionSnapshot current =
             classifier_.Feed(sample, SAMPLE_PERIOD_MS, robot_stationary_.load(),
-                              robot_on_calibrated_floor_.load());
+                             robot_on_calibrated_floor_.load(), cfg_.floor_sensor_enabled);
         Publish(current);
     }
 }

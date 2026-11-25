@@ -87,7 +87,7 @@ public:
                    int8_t forward_sign, float lift_tilt_deg = 30,
                    float release_impact_g = 1.2f, float release_delta_g = 0.35f);
     MotionSnapshot Feed(const Acceleration& sample, uint32_t dt_ms, bool robot_stationary,
-                        bool robot_on_calibrated_floor = false);
+                        bool robot_on_calibrated_floor = false, bool floor_sensor_enabled = false);
     MotionState state() const { return state_; }
     float pitch_deg() const { return pitch_deg_; }
     float roll_deg() const { return roll_deg_; }
