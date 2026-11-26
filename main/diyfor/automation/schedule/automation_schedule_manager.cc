@@ -658,12 +658,12 @@ void AutomationScheduleManager::Fire(const Pending& p) {
         // Watchdog: chờ server trả giọng nói (thiết bị chuyển sang Speaking).
         bool spoke = false;
         DeviceState last_state = app.GetDeviceState();
-        for (int i = 0; i < kVoiceWaitSec * 2; ++i) {
-            vTaskDelay(pdMS_TO_TICKS(500));
+        for (int i = 0; i < kVoiceWaitSec * 10; ++i) {
+            vTaskDelay(pdMS_TO_TICKS(100));
             DeviceState st = app.GetDeviceState();
             if (st != last_state) {
                 ESP_LOGI(TAG, "State: %d -> %d (sau %d ms)", static_cast<int>(last_state),
-                         static_cast<int>(st), (i + 1) * 500);
+                         static_cast<int>(st), (i + 1) * 100);
                 last_state = st;
             }
             if (st == kDeviceStateSpeaking) {
