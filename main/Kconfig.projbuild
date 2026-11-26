@@ -684,305 +684,9 @@ choice BOARD_TYPE
         depends on IDF_TARGET_ESP32S3
 endchoice
 
-choice DIYFOR_XZ_M_DISPLAY
-    prompt "DIYfor XZ M Display"
-    depends on BOARD_TYPE_DIYFOR_XZ_M
-    default DIYFOR_XZ_M_DISPLAY_OLED
-    config DIYFOR_XZ_M_DISPLAY_OLED
-        bool "OLED"
-    config DIYFOR_XZ_M_DISPLAY_LCD
-        bool "SPI LCD"
-endchoice
 
-choice DIYFOR_XZ_M_MIC_CHANNEL
-    prompt "DIYfor XZ M I2S Microphone Channel"
-    depends on BOARD_TYPE_DIYFOR_XZ_M
-    default DIYFOR_XZ_M_MIC_LEFT
-    config DIYFOR_XZ_M_MIC_LEFT
-        bool "Left"
-    config DIYFOR_XZ_M_MIC_RIGHT
-        bool "Right"
-    config DIYFOR_XZ_M_MIC_BOTH
-        bool "Both (average to mono)"
-endchoice
 
-menu "Robot Base (2 wheels + range sensor + head servo)"
-    config ROBOT_BASE_ENABLE
-        bool "Enable DIYfor robot base"
-        depends on BOARD_TYPE_DIYFOR_XZ_M
-        default n
 
-    if ROBOT_BASE_ENABLE
-        menu "Pins"
-            config ROBOT_PIN_MOTOR_L_IN1
-                int "Left motor IN1 GPIO"
-                range 0 48
-                default 39
-            config ROBOT_PIN_MOTOR_L_IN2
-                int "Left motor IN2 GPIO"
-                range 0 48
-                default 40
-            config ROBOT_PIN_MOTOR_R_IN1
-                int "Right motor IN1 GPIO"
-                range 0 48
-                default 41
-            config ROBOT_PIN_MOTOR_R_IN2
-                int "Right motor IN2 GPIO"
-                range 0 48
-                default 42
-            config ROBOT_PIN_SERVO
-                int "Head servo GPIO"
-                range 0 48
-                default 47
-            config ROBOT_PIN_TOF_INT
-                int "VL53L0X interrupt GPIO"
-                range 0 48
-                default 21
-            config ROBOT_I2C_SDA
-                int "Robot sensor I2C SDA GPIO"
-                range 0 48
-                depends on DIYFOR_XZ_M_DISPLAY_LCD
-                default 1
-            config ROBOT_I2C_SCL
-                int "Robot sensor I2C SCL GPIO"
-                range 0 48
-                depends on DIYFOR_XZ_M_DISPLAY_LCD
-                default 2
-        endmenu
-
-        menu "Wheels"
-            config ROBOT_MOTOR_L_INVERT
-                bool "Invert left motor"
-                default n
-            config ROBOT_MOTOR_R_INVERT
-                bool "Invert right motor"
-                default n
-            config ROBOT_MOTOR_MIN_START_PCT
-                int "Motor minimum start duty (%)"
-                range 1 100
-                default 75
-            config ROBOT_MOTOR_MAX_PCT
-                int "Motor maximum duty (%)"
-                range 1 100
-                default 90
-        endmenu
-
-        menu "VL53L0X range sensor"
-            config ROBOT_VL53L0X_ENABLE
-                bool "Enable VL53L0X range sensor"
-                default n
-            config ROBOT_CLIFF_MM
-                int "Cliff distance threshold (mm)"
-                range 60 1000
-                default 150
-                help
-                    A reading above this distance is treated as a table edge or drop.
-            config ROBOT_OBSTACLE_MARGIN_MM
-                int "Obstacle margin from floor distance (mm)"
-                range 10 100
-                default 30
-                help
-                    An obstacle is reported when its reading is this much nearer than
-                    the calibrated floor distance. A separate 30 mm close-range limit
-                    is also enforced by the range guard.
-        endmenu
-
-        menu "BMI160 motion sensor"
-            config ROBOT_BMI160_ENABLE
-                bool "Enable BMI160 lift / tilt detection"
-                default n
-            if ROBOT_BMI160_ENABLE
-                choice ROBOT_BMI160_ADDRESS
-                    prompt "BMI160 I2C address"
-                    default ROBOT_BMI160_ADDRESS_68
-                    config ROBOT_BMI160_ADDRESS_68
-                        bool "0x68"
-                    config ROBOT_BMI160_ADDRESS_69
-                        bool "0x69"
-                endchoice
-                choice ROBOT_BMI160_FORWARD_AXIS
-                    prompt "Sensor axis aligned with robot forward"
-                    default ROBOT_BMI160_FORWARD_X
-                    config ROBOT_BMI160_FORWARD_X
-                        bool "X axis"
-                    config ROBOT_BMI160_FORWARD_Y
-                        bool "Y axis"
-                endchoice
-                config ROBOT_BMI160_FORWARD_INVERT
-                    bool "Invert BMI160 forward axis"
-                    default n
-                config ROBOT_BMI160_LIFT_TILT_DEG
-                    int "BMI160 lift tilt threshold (degrees)"
-                    range 5 90
-                    default 35
-                config ROBOT_BMI160_RELEASE_IMPACT_MG
-                    int "BMI160 set-down impact threshold (mg)"
-                    range 1000 2500
-                    default 1200
-                config ROBOT_BMI160_RELEASE_DELTA_MG
-                    int "BMI160 set-down acceleration delta (mg)"
-                    range 100 1000
-                    default 350
-            endif
-        endmenu
-
-        menu "Head servo"
-            config ROBOT_HEAD_CENTER_DEG
-                int "Head servo center (degrees)"
-                range 0 180
-                default 90
-            config ROBOT_HEAD_RANGE_DEG
-                int "Head servo range (degrees)"
-                range 1 90
-                default 45
-            config ROBOT_HEAD_INVERT
-                bool "Invert head servo"
-                default n
-            config ROBOT_SERVO_MIN_US
-                int "Servo minimum pulse (us)"
-                range 400 2500
-                default 500
-            config ROBOT_SERVO_MAX_US
-                int "Servo maximum pulse (us)"
-                range 400 2500
-                default 2500
-        endmenu
-
-        menu "Behavior"
-            config ROBOT_WANDER_ENABLE
-                bool "Enable wandering by default"
-                default y
-            config ROBOT_STOP_WHEN_LISTENING
-                bool "Stop robot while listening"
-                default y
-            config ROBOT_BLIND_REVERSE
-                bool "Allow reverse without rear sensor"
-                default y
-                help
-                    Allows normal reverse commands even though this robot has no rear-facing
-                    range sensor. The short cliff safety retreat still runs when disabled.
-                    Keep enabled only when the robot is supervised and protected from edges.
-            config ROBOT_REVERSE_MAX_MS
-                int "Maximum reverse time (ms)"
-                range 200 3000
-                default 700
-            config ROBOT_EMOTION_MAX_SEC
-                int "Maximum emotion duration (s)"
-                range 5 600
-                default 90
-            config ROBOT_FACE_REACTION
-                bool "Show scared / angry faces for hazards"
-                default y
-        endmenu
-    endif # ROBOT_BASE_ENABLE
-endmenu
-
-config DIYFOR_AUTOMATION_ENABLE
-    bool "Enable DIYfor schedules and scenes"
-    depends on BOARD_TYPE_DIYFOR_XZ_M
-    default n
-
-menu "MCP tool groups"
-
-config MCP_ENABLE_SCENE_TOOLS
-    bool "Expose scene management tools"
-    depends on DIYFOR_AUTOMATION_ENABLE
-    default y
-
-config MCP_ENABLE_DEVICE_TOOLS
-    bool "Enable device MCP tools"
-    default y
-    help
-        Controls device status and speaker volume tools.
-
-config MCP_ENABLE_DISPLAY_TOOLS
-    bool "Enable display MCP tools"
-    default y
-config MCP_ENABLE_CAMERA_TOOLS
-    bool "Enable camera MCP tools"
-    default y
-
-config MCP_ENABLE_SYSTEM_TOOLS
-    bool "Enable system MCP tools"
-    default y
-config MCP_ENABLE_FIRMWARE_TOOL
-    bool "Enable firmware upgrade MCP tool"
-    default y
-config MCP_ENABLE_ASSET_TOOLS
-    bool "Enable asset configuration MCP tools"
-    default y
-config MCP_ENABLE_ALARM_TOOLS
-    bool "Enable alarm, reminder and schedule MCP tools"
-    default y
-config MCP_ENABLE_PRESS_TO_TALK_TOOLS
-    bool "Enable press-to-talk MCP tool"
-    default y
-config MCP_ENABLE_BOARD_TOOLS
-    bool "Enable board-specific MCP tools"
-    default y
-config MCP_ENABLE_TRAFFIC_CAM_TOOLS
-    bool "Enable traffic camera MCP tools"
-    depends on BOARD_TYPE_DIYFOR_XZ_M && DIYFOR_XZ_M_DISPLAY_LCD
-    default y
-config MCP_ENABLE_CRYPTO_TOOLS
-    bool "Enable cryptocurrency MCP tools"
-    depends on BOARD_TYPE_DIYFOR_XZ_M && DIYFOR_XZ_M_DISPLAY_LCD
-    default y
-
-endmenu
-
-menu "Optional DIYfor MCP integrations"
-    depends on BOARD_TYPE_DIYFOR_XZ_M
-
-config ENABLE_WLED
-    bool "Enable WLED smart light control"
-    default y
-config WLED_DEFAULT_HOST
-    string "Default WLED device IP or hostname"
-    depends on ENABLE_WLED
-    default "192.168.1.50"
-config ENABLE_NETWORK_DEVICES
-    bool "Enable network device control (Tasmota/ESPHome/Relay)"
-    default y
-config ENABLE_MUSIC_PLAYER
-    bool "Enable online music MCP tools"
-    default y
-config ENABLE_STORY_PLAYER
-    bool "Enable online story MCP tools"
-    default n
-config ENABLE_SDCARD_MUSIC_PLAYER
-    bool "Enable SD card MP3 player"
-    default n
-    help
-        Before enabling this on DIYfor XZ M, configure the SD SPI GPIOs below.
-        The old board defaults overlap XZ M motor and display pins, so these
-        GPIOs intentionally default to -1.
-if ENABLE_SDCARD_MUSIC_PLAYER
-config SDMUSIC_MOUNT_POINT
-    string "SD card mount point"
-    default "/sdcard"
-config SDMUSIC_SPI_HOST
-    int "SD card SPI host (1 = SPI2, 2 = SPI3)"
-    range 1 2
-    default 1
-config SDMUSIC_SPI_MOSI_PIN
-    int "SD card MOSI GPIO"
-    default -1
-config SDMUSIC_SPI_MISO_PIN
-    int "SD card MISO GPIO"
-    default -1
-config SDMUSIC_SPI_CLK_PIN
-    int "SD card SCLK GPIO"
-    default -1
-config SDMUSIC_SPI_CS_PIN
-    int "SD card CS GPIO"
-    default -1
-endif
-config ENABLE_WIKIPEDIA_TOOL
-    bool "Enable Wikipedia lookup tool"
-    default n
-
-endmenu
 
 config RESPEAKER_I2S_EXTERNAL_CLOCK_48K
     bool "ReSpeaker: XMOS supplies 48 kHz I2S clocks"
@@ -1100,6 +804,16 @@ choice WK_ESP32S3_DEV_DISPLAY_TYPE
     config WK_ESP32S3_DEV_DISPLAY_LCD
         bool "LCD"
 
+endchoice
+
+choice DIYFOR_XZ_M_DISPLAY
+    prompt "DIYfor XZ M Display"
+    depends on BOARD_TYPE_DIYFOR_XZ_M
+    default DIYFOR_XZ_M_DISPLAY_OLED
+    config DIYFOR_XZ_M_DISPLAY_OLED
+        bool "OLED"
+    config DIYFOR_XZ_M_DISPLAY_LCD
+        bool "SPI LCD"
 endchoice
 
 choice DISPLAY_OLED_TYPE
@@ -1546,6 +1260,305 @@ menu "TAIJIPAI_S3_CONFIG"
     default y
     help
         启动双声道
+endmenu
+
+
+menu "MCP tool groups"
+
+config MCP_ENABLE_DEVICE_TOOLS
+    bool "Enable device MCP tools"
+    default y
+    help
+        Controls device status and speaker volume tools.
+
+config MCP_ENABLE_DISPLAY_TOOLS
+    bool "Enable display MCP tools"
+    default y
+config MCP_ENABLE_CAMERA_TOOLS
+    bool "Enable camera MCP tools"
+    default y
+
+config MCP_ENABLE_SYSTEM_TOOLS
+    bool "Enable system MCP tools"
+    default y
+config MCP_ENABLE_FIRMWARE_TOOL
+    bool "Enable firmware upgrade MCP tool"
+    default y
+config MCP_ENABLE_ASSET_TOOLS
+    bool "Enable asset configuration MCP tools"
+    default y
+config MCP_ENABLE_ALARM_TOOLS
+    bool "Enable alarm, reminder and schedule MCP tools"
+    default y
+config MCP_ENABLE_PRESS_TO_TALK_TOOLS
+    bool "Enable press-to-talk MCP tool"
+    default y
+config MCP_ENABLE_BOARD_TOOLS
+    bool "Enable board-specific MCP tools"
+    default y
+endmenu
+
+menu "DIYFOR"
+
+
+choice DIYFOR_XZ_M_MIC_CHANNEL
+    prompt "DIYfor XZ M I2S Microphone Channel"
+    depends on BOARD_TYPE_DIYFOR_XZ_M
+    default DIYFOR_XZ_M_MIC_LEFT
+    config DIYFOR_XZ_M_MIC_LEFT
+        bool "Left"
+    config DIYFOR_XZ_M_MIC_RIGHT
+        bool "Right"
+    config DIYFOR_XZ_M_MIC_BOTH
+        bool "Both (average to mono)"
+endchoice
+
+menu "Robot Base (2 wheels + range sensor + head servo)"
+    config ROBOT_BASE_ENABLE
+        bool "Enable DIYfor robot base"
+        depends on BOARD_TYPE_DIYFOR_XZ_M
+        default n
+
+    if ROBOT_BASE_ENABLE
+        menu "Pins"
+            config ROBOT_PIN_MOTOR_L_IN1
+                int "Left motor IN1 GPIO"
+                range 0 48
+                default 39
+            config ROBOT_PIN_MOTOR_L_IN2
+                int "Left motor IN2 GPIO"
+                range 0 48
+                default 40
+            config ROBOT_PIN_MOTOR_R_IN1
+                int "Right motor IN1 GPIO"
+                range 0 48
+                default 41
+            config ROBOT_PIN_MOTOR_R_IN2
+                int "Right motor IN2 GPIO"
+                range 0 48
+                default 42
+            config ROBOT_PIN_SERVO
+                int "Head servo GPIO"
+                range 0 48
+                default 47
+            config ROBOT_PIN_TOF_INT
+                int "VL53L0X interrupt GPIO"
+                range 0 48
+                default 21
+            config ROBOT_I2C_SDA
+                int "Robot sensor I2C SDA GPIO"
+                range 0 48
+                depends on DIYFOR_XZ_M_DISPLAY_LCD
+                default 1
+            config ROBOT_I2C_SCL
+                int "Robot sensor I2C SCL GPIO"
+                range 0 48
+                depends on DIYFOR_XZ_M_DISPLAY_LCD
+                default 2
+        endmenu
+
+        menu "Wheels"
+            config ROBOT_MOTOR_L_INVERT
+                bool "Invert left motor"
+                default n
+            config ROBOT_MOTOR_R_INVERT
+                bool "Invert right motor"
+                default n
+            config ROBOT_MOTOR_MIN_START_PCT
+                int "Motor minimum start duty (%)"
+                range 1 100
+                default 75
+            config ROBOT_MOTOR_MAX_PCT
+                int "Motor maximum duty (%)"
+                range 1 100
+                default 90
+        endmenu
+
+        menu "VL53L0X range sensor"
+            config ROBOT_VL53L0X_ENABLE
+                bool "Enable VL53L0X range sensor"
+                default n
+            config ROBOT_CLIFF_MM
+                int "Cliff distance threshold (mm)"
+                range 60 1000
+                default 150
+                help
+                    A reading above this distance is treated as a table edge or drop.
+            config ROBOT_OBSTACLE_MARGIN_MM
+                int "Obstacle margin from floor distance (mm)"
+                range 10 100
+                default 30
+                help
+                    An obstacle is reported when its reading is this much nearer than
+                    the calibrated floor distance. A separate 30 mm close-range limit
+                    is also enforced by the range guard.
+        endmenu
+
+        menu "BMI160 motion sensor"
+            config ROBOT_BMI160_ENABLE
+                bool "Enable BMI160 lift / tilt detection"
+                default n
+            if ROBOT_BMI160_ENABLE
+                choice ROBOT_BMI160_ADDRESS
+                    prompt "BMI160 I2C address"
+                    default ROBOT_BMI160_ADDRESS_68
+                    config ROBOT_BMI160_ADDRESS_68
+                        bool "0x68"
+                    config ROBOT_BMI160_ADDRESS_69
+                        bool "0x69"
+                endchoice
+                choice ROBOT_BMI160_FORWARD_AXIS
+                    prompt "Sensor axis aligned with robot forward"
+                    default ROBOT_BMI160_FORWARD_X
+                    config ROBOT_BMI160_FORWARD_X
+                        bool "X axis"
+                    config ROBOT_BMI160_FORWARD_Y
+                        bool "Y axis"
+                endchoice
+                config ROBOT_BMI160_FORWARD_INVERT
+                    bool "Invert BMI160 forward axis"
+                    default n
+                config ROBOT_BMI160_LIFT_TILT_DEG
+                    int "BMI160 lift tilt threshold (degrees)"
+                    range 5 90
+                    default 35
+                config ROBOT_BMI160_RELEASE_IMPACT_MG
+                    int "BMI160 set-down impact threshold (mg)"
+                    range 1000 2500
+                    default 1200
+                config ROBOT_BMI160_RELEASE_DELTA_MG
+                    int "BMI160 set-down acceleration delta (mg)"
+                    range 100 1000
+                    default 350
+            endif
+        endmenu
+
+        menu "Head servo"
+            config ROBOT_HEAD_CENTER_DEG
+                int "Head servo center (degrees)"
+                range 0 180
+                default 90
+            config ROBOT_HEAD_RANGE_DEG
+                int "Head servo range (degrees)"
+                range 1 90
+                default 45
+            config ROBOT_HEAD_INVERT
+                bool "Invert head servo"
+                default n
+            config ROBOT_SERVO_MIN_US
+                int "Servo minimum pulse (us)"
+                range 400 2500
+                default 500
+            config ROBOT_SERVO_MAX_US
+                int "Servo maximum pulse (us)"
+                range 400 2500
+                default 2500
+        endmenu
+
+        menu "Behavior"
+            config ROBOT_WANDER_ENABLE
+                bool "Enable wandering by default"
+                default y
+            config ROBOT_STOP_WHEN_LISTENING
+                bool "Stop robot while listening"
+                default y
+            config ROBOT_BLIND_REVERSE
+                bool "Allow reverse without rear sensor"
+                default y
+                help
+                    Allows normal reverse commands even though this robot has no rear-facing
+                    range sensor. The short cliff safety retreat still runs when disabled.
+                    Keep enabled only when the robot is supervised and protected from edges.
+            config ROBOT_REVERSE_MAX_MS
+                int "Maximum reverse time (ms)"
+                range 200 3000
+                default 700
+            config ROBOT_EMOTION_MAX_SEC
+                int "Maximum emotion duration (s)"
+                range 5 600
+                default 90
+            config ROBOT_FACE_REACTION
+                bool "Show scared / angry faces for hazards"
+                default y
+        endmenu
+    endif # ROBOT_BASE_ENABLE
+endmenu
+
+config DIYFOR_AUTOMATION_ENABLE
+    bool "Enable DIYfor schedules and scenes"
+    depends on BOARD_TYPE_DIYFOR_XZ_M
+    default n
+
+
+
+menu "Optional DIYfor MCP integrations"
+    depends on BOARD_TYPE_DIYFOR_XZ_M
+
+config ENABLE_WLED
+    bool "Enable WLED smart light control"
+    default y
+config WLED_DEFAULT_HOST
+    string "Default WLED device IP or hostname"
+    depends on ENABLE_WLED
+    default "192.168.1.50"
+config ENABLE_NETWORK_DEVICES
+    bool "Enable network device control (Tasmota/ESPHome/Relay)"
+    default y
+config ENABLE_MUSIC_PLAYER
+    bool "Enable online music MCP tools"
+    default y
+config ENABLE_STORY_PLAYER
+    bool "Enable online story MCP tools"
+    default n
+config ENABLE_SDCARD_MUSIC_PLAYER
+    bool "Enable SD card MP3 player"
+    default n
+    help
+        Before enabling this on DIYfor XZ M, configure the SD SPI GPIOs below.
+        The old board defaults overlap XZ M motor and display pins, so these
+        GPIOs intentionally default to -1.
+if ENABLE_SDCARD_MUSIC_PLAYER
+config SDMUSIC_MOUNT_POINT
+    string "SD card mount point"
+    default "/sdcard"
+config SDMUSIC_SPI_HOST
+    int "SD card SPI host (1 = SPI2, 2 = SPI3)"
+    range 1 2
+    default 1
+config SDMUSIC_SPI_MOSI_PIN
+    int "SD card MOSI GPIO"
+    default -1
+config SDMUSIC_SPI_MISO_PIN
+    int "SD card MISO GPIO"
+    default -1
+config SDMUSIC_SPI_CLK_PIN
+    int "SD card SCLK GPIO"
+    default -1
+config SDMUSIC_SPI_CS_PIN
+    int "SD card CS GPIO"
+    default -1
+endif
+config ENABLE_WIKIPEDIA_TOOL
+    bool "Enable Wikipedia lookup tool"
+    default n
+
+config MCP_ENABLE_SCENE_TOOLS
+    bool "Expose scene management tools"
+    depends on DIYFOR_AUTOMATION_ENABLE
+    default y
+
+config MCP_ENABLE_TRAFFIC_CAM_TOOLS
+    bool "Enable traffic camera MCP tools"
+    depends on BOARD_TYPE_DIYFOR_XZ_M && DIYFOR_XZ_M_DISPLAY_LCD
+    default y
+config MCP_ENABLE_CRYPTO_TOOLS
+    bool "Enable cryptocurrency MCP tools"
+    depends on BOARD_TYPE_DIYFOR_XZ_M && DIYFOR_XZ_M_DISPLAY_LCD
+    default y
+
+endmenu
+
+
 endmenu
 
 endmenu
