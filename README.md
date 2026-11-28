@@ -19,3 +19,5 @@ Video demo bảng giá crypto: https://youtu.be/fLsvXwJNph4
 Video demo mắt robot Terminator: https://youtu.be/oSdQBhQcjac
 
 Video demo chức năng robot Xiaozhi: https://youtu.be/3T8MvWJ0nmU
+
+Video demo lại robot Xiaozhi: https://youtu.be/k9yDZeVBJDU
