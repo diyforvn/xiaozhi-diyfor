@@ -1510,6 +1510,9 @@ config ENABLE_MUSIC_PLAYER
 config ENABLE_STORY_PLAYER
     bool "Enable online story MCP tools"
     default n
+config ENABLE_YOUTUBE_PLAYER
+    bool "Enable YouTube music MCP tools"
+    default n
 config ENABLE_SDCARD_MUSIC_PLAYER
     bool "Enable SD card MP3 player"
     default n

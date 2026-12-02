@@ -154,6 +154,10 @@ bool MediaLibrary::ParseIndexJson(const std::string& json_text) {
 }
 
 std::string MediaLibrary::BuildUrl(const StoryEntry& entry) const {
+    // URL tuyet doi (vd bai tu YouTube MP3 service) thi dung nguyen, khong ghep base_url_.
+    if (entry.path.rfind("http://", 0) == 0 || entry.path.rfind("https://", 0) == 0) {
+        return entry.path;
+    }
     return base_url_ + entry.path;
 }
 

@@ -36,6 +36,9 @@
 #if CONFIG_ENABLE_STORY_PLAYER
 #include "story_player.h"
 #endif
+#if CONFIG_ENABLE_YOUTUBE_PLAYER
+#include "youtube_player.h"
+#endif
 #if CONFIG_ENABLE_WIKIPEDIA_TOOL
 #include "wikipedia_tool.h"
 #endif
@@ -126,6 +129,13 @@ bool IsMcpToolEnabled(const std::string& name) {
     }
     if (has_prefix("self.story.")) {
 #if defined(CONFIG_ENABLE_STORY_PLAYER) && CONFIG_ENABLE_STORY_PLAYER
+        return true;
+#else
+        return false;
+#endif
+    }
+    if (has_prefix("self.youtube.")) {
+#if defined(CONFIG_ENABLE_YOUTUBE_PLAYER) && CONFIG_ENABLE_YOUTUBE_PLAYER
         return true;
 #else
         return false;
@@ -274,6 +284,9 @@ void McpServer::AddCommonTools() {
 #endif
 #if CONFIG_ENABLE_STORY_PLAYER
     StoryPlayer::GetInstance().Initialize();
+#endif
+#if CONFIG_ENABLE_YOUTUBE_PLAYER
+    YoutubePlayer::GetInstance().Initialize();
 #endif
 #if CONFIG_ENABLE_WIKIPEDIA_TOOL
     WikipediaTool::GetInstance().Initialize();

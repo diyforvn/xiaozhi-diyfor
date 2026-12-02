@@ -22,12 +22,16 @@ from the legacy key only after it has been saved in the unified list. Scene
 data remains in its existing `scenes` NVS namespace.
 
 Reminder audio recordings live in `audio/<locale>/` and are embedded in the
-firmware for the matching language. The Vietnamese recordings currently use the
-IDs `medication_time`, `work_time`, and `scheduled_time`. Pass `recording_id`
-to `self.reminder.add` or `self.schedule.add`; `auto` selects a suitable clip
-from the reminder text and defaults to `scheduled_time`. Existing schedules
-without an audio ID use the same `auto` behavior. Add future locale recordings
-with the same IDs to keep schedules portable between languages.
+firmware for the matching language. For Vietnamese custom recordings, use a
+lowercase, unaccented filename with words separated by underscores, matching
+the phrase in the reminder. For example, `đi nhậu` matches
+`audio/vi-VN/di_nhau.ogg`. The filename stem is the `recording_id`; each new ID
+must also be registered in `ReminderAudio::Get()` and the auto-match ID list in
+the scheduler. Pass `recording_id` to `self.reminder.add` or
+`self.schedule.add` to select a clip explicitly. `auto` normalizes Vietnamese
+accents and matches the reminder text against registered IDs, then defaults to
+`scheduled_time`. Add matching IDs in other locale folders to keep schedules
+portable between languages.
 
 The public Xiaozhi `listen/detect` message is a wake-word signal, not a text-to-speech
 request, so scheduled reminders play these local recordings instead of sending

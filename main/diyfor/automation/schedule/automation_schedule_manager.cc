@@ -3,6 +3,7 @@
 #include "legacy_alarm_storage.h"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cinttypes>
 #include <cstdio>
@@ -643,11 +644,46 @@ void AutomationScheduleManager::Fire(const Pending& p) {
 
     std::string recording_id = p.recording_id;
     if (recording_id.empty() || recording_id == "auto") {
-        if (msg.find("thuốc") != std::string::npos) recording_id = "medication_time";
-        else if (msg.find("đi làm") != std::string::npos || msg.find("làm việc") != std::string::npos ||
-                 msg.find("công việc") != std::string::npos)
-            recording_id = "work_time";
-        else recording_id = "scheduled_time";
+        // Match Vietnamese reminder text against registered locale recording IDs.
+        // IDs use lowercase ASCII with words separated by underscores.
+        std::string normalized = msg;
+        const std::pair<const char*, const char*> accents[] = {
+            {"đ", "d"}, {"Đ", "d"},
+            {"á", "a"}, {"à", "a"}, {"ả", "a"}, {"ã", "a"}, {"ạ", "a"},
+            {"ă", "a"}, {"ắ", "a"}, {"ằ", "a"}, {"ẳ", "a"}, {"ẵ", "a"}, {"ặ", "a"},
+            {"â", "a"}, {"ấ", "a"}, {"ầ", "a"}, {"ẩ", "a"}, {"ẫ", "a"}, {"ậ", "a"},
+            {"é", "e"}, {"è", "e"}, {"ẻ", "e"}, {"ẽ", "e"}, {"ẹ", "e"},
+            {"ê", "e"}, {"ế", "e"}, {"ề", "e"}, {"ể", "e"}, {"ễ", "e"}, {"ệ", "e"},
+            {"í", "i"}, {"ì", "i"}, {"ỉ", "i"}, {"ĩ", "i"}, {"ị", "i"},
+            {"ó", "o"}, {"ò", "o"}, {"ỏ", "o"}, {"õ", "o"}, {"ọ", "o"},
+            {"ô", "o"}, {"ố", "o"}, {"ồ", "o"}, {"ổ", "o"}, {"ỗ", "o"}, {"ộ", "o"},
+            {"ơ", "o"}, {"ớ", "o"}, {"ờ", "o"}, {"ở", "o"}, {"ỡ", "o"}, {"ợ", "o"},
+            {"ú", "u"}, {"ù", "u"}, {"ủ", "u"}, {"ũ", "u"}, {"ụ", "u"},
+            {"ư", "u"}, {"ứ", "u"}, {"ừ", "u"}, {"ử", "u"}, {"ữ", "u"}, {"ự", "u"},
+            {"ý", "y"}, {"ỳ", "y"}, {"ỷ", "y"}, {"ỹ", "y"}, {"ỵ", "y"}};
+        for (const auto& accent : accents) {
+            size_t pos = 0;
+            while ((pos = normalized.find(accent.first, pos)) != std::string::npos) {
+                normalized.replace(pos, std::char_traits<char>::length(accent.first), accent.second);
+                ++pos;
+            }
+        }
+        for (char& ch : normalized) {
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+            else if (ch == ' ' || ch == '-' || ch == '.' || ch == ',' || ch == '!') ch = '_';
+        }
+        while (normalized.find("__") != std::string::npos) normalized.replace(normalized.find("__"), 2, "_");
+
+        // Keep this list aligned with audio/<locale>/*.ogg and ReminderAudio::Get().
+        const std::array<const char*, 4> recording_ids = {
+            "medication_time", "work_time", "scheduled_time", "di_nhau"};
+        for (const char* id : recording_ids) {
+            if (normalized.find(id) != std::string::npos) {
+                recording_id = id;
+                break;
+            }
+        }
+        if (recording_id == "auto" || recording_id.empty()) recording_id = "scheduled_time";
     }
     const std::string_view recording = p.speak ? ReminderAudio::Get(recording_id) : std::string_view();
 
@@ -681,7 +717,7 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 "như 't2,t4,t6' / 'mon,wed,fri' / 'cn'. Với lịch một lần vào ngày cụ thể, "
                 "truyền date theo YYYY-MM-DD; hãy gọi self.reminder.get_time trước để xác định ngày. "
                 "message là nội dung nhắc, viết ngắn gọn. recording_id chọn bản ghi: medication_time, work_time, "
-                "scheduled_time hoặc auto (tự chọn). speak=true phát bản ghi cục bộ; speak=false chỉ phát chuông. "
+                "scheduled_time, di_nhau hoặc auto (tự chọn theo tên file). speak=true phát bản ghi cục bộ; speak=false chỉ phát chuông. "
                 "Có thể truyền device_tool/device_args để chạy hành động MCP khi đến hạn.",
                 PropertyList({Property("hour", kPropertyTypeInteger, 0, 23),
                               Property("minute", kPropertyTypeInteger, 0, 59),
@@ -780,7 +816,7 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 PropertyList(), [](const PropertyList&) -> ReturnValue { return NowString(); });
     mcp.AddTool("self.schedule.add",
                 "Tạo một lịch duy nhất: đặt theo giờ lặp/giờ cụ thể, theo ngày YYYY-MM-DD, hoặc sau after_minutes. "
-                "Mỗi lịch phát âm thanh cục bộ; recording_id chọn medication_time, work_time, scheduled_time hoặc auto. "
+                "Mỗi lịch phát âm thanh cục bộ; recording_id chọn medication_time, work_time, scheduled_time, di_nhau hoặc auto. "
                 "speak=true phát bản ghi, speak=false chỉ phát chuông. "
                 "Có thể gọi device_tool với device_args khi đến hạn. "
                 "Dùng repeat daily/weekdays/weekends hoặc danh sách thứ; đặt after_minutes > 0 cho lịch tương đối.",
