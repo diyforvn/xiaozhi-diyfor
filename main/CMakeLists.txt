@@ -1035,6 +1035,7 @@ endif()
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_AUTOMATION_ENABLE)
     list(APPEND SOURCES
         "diyfor/automation/automation_integration.cc"
+        "diyfor/automation/audio/reminder_audio.cc"
         "diyfor/automation/schedule/automation_schedule_manager.cc"
         "diyfor/automation/schedule/legacy_alarm_storage.cc"
         "diyfor/automation/scene/src/scene_manager.cc"
@@ -1207,6 +1208,13 @@ endif()
 
 file(GLOB COMMON_SOUNDS ${CMAKE_CURRENT_SOURCE_DIR}/assets/common/*.ogg)
 
+# DIYfor Vietnamese schedule recordings are embedded only for Vietnamese builds.
+set(DIYFOR_REMINDER_SOUNDS "")
+if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_AUTOMATION_ENABLE AND CONFIG_LANGUAGE_VI_VN)
+    file(GLOB DIYFOR_REMINDER_SOUNDS CONFIGURE_DEPENDS
+        ${CMAKE_CURRENT_SOURCE_DIR}/diyfor/automation/audio/vi-VN/*.ogg)
+endif()
+
 # If target chip is ESP32, exclude specific files to avoid build errors
 if(CONFIG_IDF_TARGET_ESP32)
     list(REMOVE_ITEM SOURCES "audio/codecs/box_audio_codec.cc"
@@ -1279,7 +1287,7 @@ if(IDF_TARGET STREQUAL "esp32s3")
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_driver_usb_serial_jtag)
 endif()
 idf_component_register(SRCS ${SOURCES}
-                    EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS}
+                    EMBED_FILES ${LANG_SOUNDS} ${COMMON_SOUNDS} ${DIYFOR_REMINDER_SOUNDS}
                     INCLUDE_DIRS ${INCLUDE_DIRS}
                     WHOLE_ARCHIVE
                     PRIV_REQUIRES

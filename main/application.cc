@@ -684,26 +684,17 @@ void Application::InitializeProtocol() {
             }
             if (strcmp(state->valuestring, "start") == 0) {
                 Schedule([this]() {
-                    if (scheduled_tts_id_ != 0 && !scheduled_tts_pending_) {
-                        ESP_LOGI(TAG, "Ignoring late scheduled TTS response");
-                        return;
-                    }
                     aborted_ = false;
-                    scheduled_tts_pending_ = false;
                     SetDeviceState(kDeviceStateSpeaking);
                 });
             } else if (strcmp(state->valuestring, "stop") == 0) {
                 Schedule([this]() {
-                    scheduled_tts_id_ = 0;
-                    scheduled_tts_pending_ = false;
                     if (GetDeviceState() == kDeviceStateSpeaking) {
                         if (listening_mode_ == kListeningModeManualStop) {
                             SetDeviceState(kDeviceStateIdle);
                         } else {
                             SetDeviceState(kDeviceStateListening);
                         }
-                    } else if (GetDeviceState() == kDeviceStateIdle) {
-                        audio_service_.EnableWakeWordDetection(true);
                     }
                 });
             } else if (strcmp(state->valuestring, "sentence_start") == 0) {
@@ -1089,7 +1080,7 @@ void Application::HandleStateChangedEvent() {
                                   "neutral");  // Then set emotion (wechat mode checks child count)
             }
             audio_service_.EnableVoiceProcessing(false);
-            audio_service_.EnableWakeWordDetection(!scheduled_tts_pending_);
+            audio_service_.EnableWakeWordDetection(true);
             break;
         case kDeviceStateConnecting:
             display->SetStatus(Lang::Strings::CONNECTING);
@@ -1435,89 +1426,6 @@ void Application::WakeWordInvoke(const std::string& wake_word) {
             }
         });
     }
-}
-
-void Application::RequestScheduledTts(uint32_t schedule_id, const std::string& text) {
-    Schedule([this, schedule_id, text]() {
-        if (!protocol_ || GetDeviceState() != kDeviceStateIdle) {
-            ESP_LOGW(TAG, "Cannot request scheduled TTS while device is busy or offline");
-            return;
-        }
-
-        scheduled_tts_id_ = schedule_id;
-        scheduled_tts_pending_ = true;
-        listening_mode_ = kListeningModeManualStop;
-        if (!protocol_->IsAudioChannelOpened()) {
-            if (!SetDeviceState(kDeviceStateConnecting)) {
-                scheduled_tts_pending_ = false;
-                scheduled_tts_id_ = 0;
-                return;
-            }
-            Schedule([this, schedule_id, text]() { ContinueScheduledTts(schedule_id, text); });
-            return;
-        }
-        ContinueScheduledTts(schedule_id, text);
-    });
-}
-
-void Application::ContinueScheduledTts(uint32_t schedule_id, const std::string& text) {
-    if (!scheduled_tts_pending_ || scheduled_tts_id_ != schedule_id || !protocol_) {
-        return;
-    }
-
-    const auto state = GetDeviceState();
-    if (state != kDeviceStateConnecting && state != kDeviceStateIdle) {
-        scheduled_tts_pending_ = false;
-        scheduled_tts_id_ = 0;
-        return;
-    }
-
-    auto& board = Board::GetInstance();
-    board.SetPowerSaveLevel(PowerSaveLevel::PERFORMANCE);
-    if (!protocol_->IsAudioChannelOpened() && !protocol_->OpenAudioChannel()) {
-        ESP_LOGW(TAG, "Could not open audio channel for scheduled TTS");
-        scheduled_tts_pending_ = false;
-        scheduled_tts_id_ = 0;
-        SetDeviceState(kDeviceStateIdle);
-        return;
-    }
-
-    // This server path returns TTS directly from text; do not start microphone capture.
-    if (state == kDeviceStateConnecting) {
-        SetDeviceState(kDeviceStateIdle);
-    }
-    audio_service_.EnableVoiceProcessing(false);
-    audio_service_.EnableWakeWordDetection(false);
-    audio_service_.ResetDecoder();
-    if (!protocol_->SendWakeWordDetected(text)) {
-        ESP_LOGW(TAG, "Failed to send scheduled text invocation");
-        scheduled_tts_pending_ = false;
-        scheduled_tts_id_ = 0;
-        audio_service_.EnableWakeWordDetection(true);
-        board.SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
-    }
-}
-
-void Application::CancelScheduledTts() {
-    Schedule([this]() {
-        const bool had_request = scheduled_tts_pending_ || scheduled_tts_id_ != 0;
-        scheduled_tts_pending_ = false;
-        scheduled_tts_id_ = 0;
-        const auto state = GetDeviceState();
-        if (had_request && protocol_ && protocol_->IsAudioChannelOpened()) {
-            if (state == kDeviceStateSpeaking) {
-                protocol_->SendAbortSpeaking(kAbortReasonNone);
-            }
-            protocol_->CloseAudioChannel();
-        }
-        if (state == kDeviceStateSpeaking || state == kDeviceStateConnecting) {
-            audio_service_.ResetDecoder();
-            SetDeviceState(kDeviceStateIdle);
-            Board::GetInstance().SetPowerSaveLevel(PowerSaveLevel::LOW_POWER);
-        } else if (state == kDeviceStateIdle) {
-            audio_service_.EnableWakeWordDetection(true);
-        }
-    });
 }
 
 bool Application::CanEnterSleepMode() {

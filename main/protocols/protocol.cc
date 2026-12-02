@@ -83,10 +83,10 @@ void Protocol::SendAbortSpeaking(AbortReason reason) {
     SendText(message);
 }
 
-bool Protocol::SendWakeWordDetected(const std::string& wake_word) {
+void Protocol::SendWakeWordDetected(const std::string& wake_word) {
     cJSON* root = cJSON_CreateObject();
     if (root == nullptr) {
-        return false;
+        return;
     }
     cJSON_AddStringToObject(root, "session_id", session_id_.c_str());
     cJSON_AddStringToObject(root, "type", "listen");
@@ -95,11 +95,10 @@ bool Protocol::SendWakeWordDetected(const std::string& wake_word) {
     char* json = cJSON_PrintUnformatted(root);
     cJSON_Delete(root);
     if (json == nullptr) {
-        return false;
+        return;
     }
-    const bool sent = SendText(json);
+    SendText(json);
     cJSON_free(json);
-    return sent;
 }
 
 void Protocol::SendStartListening(ListeningMode mode) {

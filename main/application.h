@@ -112,8 +112,6 @@ public:
 
     void Reboot();
     void WakeWordInvoke(const std::string& wake_word);
-    void RequestScheduledTts(uint32_t schedule_id, const std::string& text);
-    void CancelScheduledTts();
     bool UpgradeFirmware(const std::string& url, const std::string& version = "");
     bool CanEnterSleepMode();
     void SendMcpMessage(const std::string& payload);
@@ -159,8 +157,6 @@ private:
     bool assets_version_checked_ = false;
     bool play_popup_on_listening_ = false;  // Flag to play popup sound after state changes to listening
     bool pending_listening_start_ = false;  // Waiting for playback to drain before starting listening (auto mode)
-    bool scheduled_tts_pending_ = false;
-    uint32_t scheduled_tts_id_ = 0;
     int clock_ticks_ = 0;
     TaskHandle_t activation_task_handle_ = nullptr;
 
@@ -177,7 +173,6 @@ private:
     void ContinueOpenAudioChannel(ListeningMode mode);
     void BeginWakeWordInvoke(const std::string& wake_word);
     void ContinueWakeWordInvoke(const std::string& wake_word);
-    void ContinueScheduledTts(uint32_t schedule_id, const std::string& text);
     void StartListeningAudio();
     void ConfigureWakeWordForListening();
     void ShowStartupWakeWordHint();

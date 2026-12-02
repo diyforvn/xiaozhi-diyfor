@@ -14,6 +14,7 @@ struct ScheduledAction {
     uint8_t days = 0;  // Sunday bit 0 through Saturday bit 6; zero means once.
     time_t once_at = 0;
     std::string message;
+    std::string recording_id;
     bool speak = true;
     bool enabled = true;
     std::string device_tool;
@@ -28,11 +29,14 @@ public:
 
     void Start();
     int Add(int hour, int minute, uint8_t days, const std::string& message, bool speak,
-            const std::string& device_tool = "", const std::string& device_args = "{}");
+            const std::string& device_tool = "", const std::string& device_args = "{}",
+            const std::string& recording_id = "auto");
     int AddAt(time_t when, const std::string& message, bool speak,
-              const std::string& device_tool = "", const std::string& device_args = "{}");
+              const std::string& device_tool = "", const std::string& device_args = "{}",
+              const std::string& recording_id = "auto");
     int AddIn(int minutes_from_now, const std::string& message, bool speak,
-              const std::string& device_tool = "", const std::string& device_args = "{}");
+              const std::string& device_tool = "", const std::string& device_args = "{}",
+              const std::string& recording_id = "auto");
     int Remove(int id);
     int RemoveAt(int hour, int minute);
     bool Clear();
@@ -47,6 +51,7 @@ private:
     struct Pending {
         int id;
         std::string message;
+        std::string recording_id;
         bool speak;
         std::string device_tool;
         std::string device_args;

@@ -8,7 +8,6 @@
 #include <cstdio>
 #include <cstring>
 #include <sstream>
-#include <stdexcept>
 #include <utility>
 
 #include <cJSON.h>
@@ -21,11 +20,10 @@
 #include "application.h"
 #include "mcp_server.h"
 #include "assets/lang_config.h"
+#include "../audio/reminder_audio.h"
 
 #define TAG "AutomationSchedule"
 
-// ---- Điều chỉnh theo phiên bản firmware của bạn --------------------------
-// Âm báo: bản mới dùng Lang::Sounds::OGG_POPUP, bản cũ dùng Lang::Sounds::P3_POPUP.
 #ifndef REMINDER_SOUND
 #define REMINDER_SOUND Lang::Sounds::OGG_POPUP
 #endif
@@ -37,7 +35,6 @@ static constexpr int kTickSeconds = 5;
 static constexpr int kOnceGraceSec = 300;     // trễ tối đa 5 phút vẫn nhắc bù (một lần)
 static constexpr int kPendingMaxSec = 600;    // chờ thiết bị rảnh tối đa 10 phút
 static constexpr int kMaxSchedules = 20;
-static constexpr int kVoiceWaitSec = 15;      // chờ server phát giọng nói tối đa 15 giây
 static constexpr time_t kMinValidEpoch = 1700000000;  // ~2023, coi như đã có giờ thật
 static constexpr size_t kMaxStoredJsonSize = 3900;
 
@@ -187,6 +184,7 @@ void AutomationScheduleManager::Load() {
                     if ((v = cJSON_GetObjectItem(it, "d"))) r.days = static_cast<uint8_t>(v->valueint);
                     if ((v = cJSON_GetObjectItem(it, "at"))) r.once_at = static_cast<time_t>(v->valuedouble);
                     if ((v = cJSON_GetObjectItem(it, "msg")) && cJSON_IsString(v)) r.message = v->valuestring;
+                    if ((v = cJSON_GetObjectItem(it, "audio")) && cJSON_IsString(v)) r.recording_id = v->valuestring;
                     if ((v = cJSON_GetObjectItem(it, "sp"))) r.speak = cJSON_IsTrue(v);
                     if ((v = cJSON_GetObjectItem(it, "en"))) r.enabled = cJSON_IsTrue(v);
                     if ((v = cJSON_GetObjectItem(it, "tool")) && cJSON_IsString(v)) r.device_tool = v->valuestring;
@@ -232,6 +230,7 @@ bool AutomationScheduleManager::SaveLocked() {
         cJSON_AddNumberToObject(o, "d", r.days);
         cJSON_AddNumberToObject(o, "at", static_cast<double>(r.once_at));
         cJSON_AddStringToObject(o, "msg", r.message.c_str());
+        cJSON_AddStringToObject(o, "audio", r.recording_id.c_str());
         cJSON_AddBoolToObject(o, "sp", r.speak);
         cJSON_AddBoolToObject(o, "en", r.enabled);
         cJSON_AddStringToObject(o, "tool", r.device_tool.c_str());
@@ -342,7 +341,8 @@ void AutomationScheduleManager::MigrateLegacyAlarmsLocked() {
 // ============================ API ==========================================
 
 int AutomationScheduleManager::Add(int hour, int minute, uint8_t days, const std::string& message, bool speak,
-                                  const std::string& device_tool, const std::string& device_args) {
+                                  const std::string& device_tool, const std::string& device_args,
+                                  const std::string& recording_id) {
     if (hour < 0 || hour > 23 || minute < 0 || minute > 59 || message.empty() ||
         (days & 0x80) != 0) return -1;
 
@@ -351,6 +351,7 @@ int AutomationScheduleManager::Add(int hour, int minute, uint8_t days, const std
     r.minute = minute;
     r.days = days;
     r.message = message;
+    r.recording_id = recording_id;
     r.speak = speak;
     r.device_tool = device_tool;
     r.device_args = device_args.empty() ? "{}" : device_args;
@@ -384,7 +385,8 @@ int AutomationScheduleManager::Add(int hour, int minute, uint8_t days, const std
 }
 
 int AutomationScheduleManager::AddAt(time_t when, const std::string& message, bool speak,
-                                     const std::string& device_tool, const std::string& device_args) {
+                                     const std::string& device_tool, const std::string& device_args,
+                                     const std::string& recording_id) {
     time_t now = time(nullptr);
     if (message.empty() || now < kMinValidEpoch) return now < kMinValidEpoch ? -2 : -1;
     if (when <= now) return -1;
@@ -397,6 +399,7 @@ int AutomationScheduleManager::AddAt(time_t when, const std::string& message, bo
     r.minute = scheduled.tm_min;
     r.once_at = when;
     r.message = message;
+    r.recording_id = recording_id;
     r.speak = speak;
     r.device_tool = device_tool;
     r.device_args = device_args.empty() ? "{}" : device_args;
@@ -417,7 +420,8 @@ int AutomationScheduleManager::AddAt(time_t when, const std::string& message, bo
 }
 
 int AutomationScheduleManager::AddIn(int minutes_from_now, const std::string& message, bool speak,
-                                     const std::string& device_tool, const std::string& device_args) {
+                                     const std::string& device_tool, const std::string& device_args,
+                                     const std::string& recording_id) {
     if (minutes_from_now < 1 || minutes_from_now > 7 * 24 * 60 || message.empty()) return -1;
     time_t now = time(nullptr);
     if (now < kMinValidEpoch) return -2;
@@ -432,6 +436,7 @@ int AutomationScheduleManager::AddIn(int minutes_from_now, const std::string& me
     r.days = 0;
     r.once_at = at;
     r.message = message;
+    r.recording_id = recording_id;
     r.speak = speak;
     r.device_tool = device_tool;
     r.device_args = device_args.empty() ? "{}" : device_args;
@@ -528,6 +533,7 @@ std::string AutomationScheduleManager::ListJson() {
             }
         }
         cJSON_AddStringToObject(o, "message", r.message.c_str());
+        cJSON_AddStringToObject(o, "recording_id", r.recording_id.empty() ? "auto" : r.recording_id.c_str());
         cJSON_AddStringToObject(o, "action", r.device_tool.empty() ? "notify" : "mcp_tool");
         cJSON_AddBoolToObject(o, "speak", r.speak);
         cJSON_AddStringToObject(o, "device_tool", r.device_tool.c_str());
@@ -601,7 +607,7 @@ void AutomationScheduleManager::Tick() {
                 changed = true;
             }
 
-            if (due) pending_.push_back({it->id, it->message, it->speak,
+            if (due) pending_.push_back({it->id, it->message, it->recording_id, it->speak,
                                          it->device_tool, it->device_args, now});
 
             if (remove) {
@@ -635,67 +641,26 @@ void AutomationScheduleManager::Fire(const Pending& p) {
     const std::string msg = p.message.empty() ? "Đến giờ thực hiện lịch!" : p.message;
     ESP_LOGI(TAG, "Đến hạn schedule #%d: %s", p.id, msg.c_str());
 
-    // 1) Chuông + hiện chữ trên màn hình (chạy offline)
-    Application::GetInstance().Schedule([msg]() {
-        Application::GetInstance().Alert("Nhắc nhở", msg.c_str(), "happy", REMINDER_SOUND);
+    std::string recording_id = p.recording_id;
+    if (recording_id.empty() || recording_id == "auto") {
+        if (msg.find("thuốc") != std::string::npos) recording_id = "medication_time";
+        else if (msg.find("đi làm") != std::string::npos || msg.find("làm việc") != std::string::npos ||
+                 msg.find("công việc") != std::string::npos)
+            recording_id = "work_time";
+        else recording_id = "scheduled_time";
+    }
+    const std::string_view recording = p.speak ? ReminderAudio::Get(recording_id) : std::string_view();
+
+    // Show the reminder and play its local recording. Fall back to the built-in chime.
+    Application::GetInstance().Schedule([msg, recording]() {
+        auto& app = Application::GetInstance();
+        app.Alert("Nhắc nhở", msg.c_str(), "happy", recording.empty() ? REMINDER_SOUND : recording);
     });
 
     if (!p.device_tool.empty()) {
         InvokeScheduledTool(p.id, p.device_tool, p.device_args);
     }
 
-    // 2) Nhờ server đọc thành tiếng
-    if (p.speak) {
-        vTaskDelay(pdMS_TO_TICKS(1500));  // đợi chuông phát xong (task này tự chặn, không chặn main loop)
-        auto& app = Application::GetInstance();
-        if (app.GetDeviceState() != kDeviceStateIdle) {
-            ESP_LOGI(TAG, "Bỏ đọc nhắc vì thiết bị đang bận: %s", msg.c_str());
-            return;
-        }
-        ESP_LOGI(TAG, "Yêu cầu server đọc schedule id=%d: %s", p.id, msg.c_str());
-        app.RequestScheduledTts(static_cast<uint32_t>(p.id), msg);
-
-        // Watchdog: chờ server trả giọng nói (thiết bị chuyển sang Speaking).
-        bool spoke = false;
-        DeviceState last_state = app.GetDeviceState();
-        for (int i = 0; i < kVoiceWaitSec * 10; ++i) {
-            vTaskDelay(pdMS_TO_TICKS(100));
-            DeviceState st = app.GetDeviceState();
-            if (st != last_state) {
-                ESP_LOGI(TAG, "State: %d -> %d (sau %d ms)", static_cast<int>(last_state),
-                         static_cast<int>(st), (i + 1) * 100);
-                last_state = st;
-            }
-            if (st == kDeviceStateSpeaking) {
-                spoke = true;
-                break;
-            }
-        }
-
-        if (spoke) {
-            // Đợi server đọc xong rồi mới thoát (tối đa 60 giây)
-            for (int i = 0; i < 120 && app.GetDeviceState() == kDeviceStateSpeaking; ++i) {
-                vTaskDelay(pdMS_TO_TICKS(500));
-            }
-            return;
-        }
-
-        // Server không đọc hoặc chưa hỗ trợ alarm/speak: đóng phiên trước khi fallback.
-        ESP_LOGW(TAG, "Server không phát giọng nói sau %d giây (state=%d). Dùng chuông dự phòng.",
-                 kVoiceWaitSec, static_cast<int>(app.GetDeviceState()));
-        if (app.GetDeviceState() != kDeviceStateIdle) {
-            app.CancelScheduledTts();
-        }
-        for (int i = 0; i < 10 && app.GetDeviceState() != kDeviceStateIdle; ++i) {
-            vTaskDelay(pdMS_TO_TICKS(500));
-        }
-        for (int n = 0; n < 2; ++n) {
-            vTaskDelay(pdMS_TO_TICKS(2000));
-            app.Schedule([msg]() {
-                Application::GetInstance().Alert("Nhắc nhở", msg.c_str(), "happy", REMINDER_SOUND);
-            });
-        }
-    }
 }
 
 // ============================ MCP tools =====================================
@@ -715,24 +680,26 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 "'weekdays' (T2-T6), 'weekends' (T7+CN), hoặc danh sách thứ cách nhau dấu phẩy "
                 "như 't2,t4,t6' / 'mon,wed,fri' / 'cn'. Với lịch một lần vào ngày cụ thể, "
                 "truyền date theo YYYY-MM-DD; hãy gọi self.reminder.get_time trước để xác định ngày. "
-                "message là nội dung nhắc, viết ngắn gọn; có thể truyền device_tool/device_args để chạy hành động MCP "
-                "khi đến hạn, và speak=false nếu không cần giọng đọc.",
+                "message là nội dung nhắc, viết ngắn gọn. recording_id chọn bản ghi: medication_time, work_time, "
+                "scheduled_time hoặc auto (tự chọn). speak=true phát bản ghi cục bộ; speak=false chỉ phát chuông. "
+                "Có thể truyền device_tool/device_args để chạy hành động MCP khi đến hạn.",
                 PropertyList({Property("hour", kPropertyTypeInteger, 0, 23),
                               Property("minute", kPropertyTypeInteger, 0, 59),
                               Property("message", kPropertyTypeString),
                               Property("repeat", kPropertyTypeString, std::string("once")),
                               Property("date", kPropertyTypeString, std::string("")),
                               Property("speak", kPropertyTypeBoolean, true),
+                              Property("recording_id", kPropertyTypeString, std::string("auto")),
                               Property("device_tool", kPropertyTypeString, std::string("")),
                               Property("device_args", kPropertyTypeString, std::string("{}"))}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     const int hour = props["hour"].value<int>();
                     const int minute = props["minute"].value<int>();
                     const std::string repeat = props["repeat"].value<std::string>();
                     const std::string message = props["message"].value<std::string>();
                     uint8_t days = 0;
                     if (!AutomationScheduleManager::ParseDays(repeat, days)) {
-                        throw std::runtime_error("Chu kỳ lặp không hợp lệ");
+                        return std::unexpected("Chu kỳ lặp không hợp lệ");
                     }
 
                     int id;
@@ -741,25 +708,27 @@ void AutomationScheduleManager::RegisterMcpTools() {
                     const std::string args = props["device_args"].value<std::string>();
                     if (!date.empty()) {
                         if (days != 0) {
-                            throw std::runtime_error("Không thể kết hợp ngày cụ thể với lịch lặp");
+                            return std::unexpected("Không thể kết hợp ngày cụ thể với lịch lặp");
                         }
                         time_t when;
                         if (!ParseLocalDateTime(date, hour, minute, when)) {
-                            throw std::runtime_error("Ngày không hợp lệ; dùng định dạng YYYY-MM-DD");
+                            return std::unexpected("Ngày không hợp lệ; dùng định dạng YYYY-MM-DD");
                         }
                         if (when <= time(nullptr)) {
-                            throw std::runtime_error("Thời điểm nhắc phải ở trong tương lai");
+                            return std::unexpected("Thời điểm nhắc phải ở trong tương lai");
                         }
                         id = AutomationScheduleManager::GetInstance().AddAt(
-                            when, message, props["speak"].value<bool>(), tool, args);
+                            when, message, props["speak"].value<bool>(), tool, args,
+                            props["recording_id"].value<std::string>());
                     } else {
                         id = AutomationScheduleManager::GetInstance().Add(
-                            hour, minute, days, message, props["speak"].value<bool>(), tool, args);
+                        hour, minute, days, message, props["speak"].value<bool>(), tool, args,
+                        props["recording_id"].value<std::string>());
                     }
-                    if (id == -2) throw std::runtime_error("Thiết bị chưa đồng bộ được giờ, thử lại sau");
-                    if (id == -3) throw std::runtime_error("Đã đủ số nhắc nhở tối đa");
-                    if (id == -4) throw std::runtime_error("Không lưu được nhắc nhở vào bộ nhớ thiết bị");
-                    if (id < 0) throw std::runtime_error("Tham số không hợp lệ");
+                    if (id == -2) return std::unexpected("Thiết bị chưa đồng bộ được giờ, thử lại sau");
+                    if (id == -3) return std::unexpected("Đã đủ số nhắc nhở tối đa");
+                    if (id == -4) return std::unexpected("Không lưu được nhắc nhở vào bộ nhớ thiết bị");
+                    if (id < 0) return std::unexpected("Tham số không hợp lệ");
                     return "Đã đặt nhắc nhở #" + std::to_string(id);
                 });
 
@@ -769,17 +738,18 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 PropertyList({Property("minutes", kPropertyTypeInteger, 1, 10080),
                               Property("message", kPropertyTypeString),
                               Property("speak", kPropertyTypeBoolean, true),
+                              Property("recording_id", kPropertyTypeString, std::string("auto")),
                               Property("device_tool", kPropertyTypeString, std::string("")),
                               Property("device_args", kPropertyTypeString, std::string("{}"))}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     int id = AutomationScheduleManager::GetInstance().AddIn(
                         props["minutes"].value<int>(), props["message"].value<std::string>(),
                         props["speak"].value<bool>(), props["device_tool"].value<std::string>(),
-                        props["device_args"].value<std::string>());
-                    if (id == -2) throw std::runtime_error("Thiết bị chưa đồng bộ được giờ, thử lại sau");
-                    if (id == -3) throw std::runtime_error("Đã đủ số nhắc nhở tối đa");
-                    if (id == -4) throw std::runtime_error("Không lưu được nhắc nhở vào bộ nhớ thiết bị");
-                    if (id < 0) throw std::runtime_error("Tham số không hợp lệ");
+                        props["device_args"].value<std::string>(), props["recording_id"].value<std::string>());
+                    if (id == -2) return std::unexpected("Thiết bị chưa đồng bộ được giờ, thử lại sau");
+                    if (id == -3) return std::unexpected("Đã đủ số nhắc nhở tối đa");
+                    if (id == -4) return std::unexpected("Không lưu được nhắc nhở vào bộ nhớ thiết bị");
+                    if (id < 0) return std::unexpected("Tham số không hợp lệ");
                     return "Đã đặt nhắc nhở #" + std::to_string(id);
                 });
 
@@ -789,19 +759,19 @@ void AutomationScheduleManager::RegisterMcpTools() {
 
     mcp.AddTool("self.reminder.delete", "Xoá một nhắc nhở theo id (lấy id từ self.reminder.list).",
                 PropertyList({Property("id", kPropertyTypeInteger, 1, 100000)}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     int result = AutomationScheduleManager::GetInstance().Remove(props["id"].value<int>());
                     if (result == 0)
-                        throw std::runtime_error("Không tìm thấy nhắc nhở này");
+                        return std::unexpected("Không tìm thấy nhắc nhở này");
                     if (result < 0)
-                        throw std::runtime_error("Không lưu được thay đổi vào bộ nhớ thiết bị");
+                        return std::unexpected("Không lưu được thay đổi vào bộ nhớ thiết bị");
                     return true;
                 });
 
     mcp.AddTool("self.reminder.clear", "Xoá toàn bộ nhắc nhở. Chỉ dùng khi người dùng yêu cầu rõ ràng.",
-                PropertyList(), [](const PropertyList&) -> ReturnValue {
+                PropertyList(), [](const PropertyList&) -> ToolResult {
                     if (!AutomationScheduleManager::GetInstance().Clear())
-                        throw std::runtime_error("Không lưu được thay đổi vào bộ nhớ thiết bị");
+                        return std::unexpected("Không lưu được thay đổi vào bộ nhớ thiết bị");
                     return true;
                 });
 
@@ -810,7 +780,9 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 PropertyList(), [](const PropertyList&) -> ReturnValue { return NowString(); });
     mcp.AddTool("self.schedule.add",
                 "Tạo một lịch duy nhất: đặt theo giờ lặp/giờ cụ thể, theo ngày YYYY-MM-DD, hoặc sau after_minutes. "
-                "Mỗi lịch có thể đọc nội dung bằng TTS và/hoặc gọi device_tool với device_args khi đến hạn. "
+                "Mỗi lịch phát âm thanh cục bộ; recording_id chọn medication_time, work_time, scheduled_time hoặc auto. "
+                "speak=true phát bản ghi, speak=false chỉ phát chuông. "
+                "Có thể gọi device_tool với device_args khi đến hạn. "
                 "Dùng repeat daily/weekdays/weekends hoặc danh sách thứ; đặt after_minutes > 0 cho lịch tương đối.",
                 PropertyList({Property("hour", kPropertyTypeInteger, -1, -1, 23),
                               Property("minute", kPropertyTypeInteger, -1, -1, 59),
@@ -819,86 +791,92 @@ void AutomationScheduleManager::RegisterMcpTools() {
                               Property("date", kPropertyTypeString, std::string("")),
                               Property("after_minutes", kPropertyTypeInteger, 0, 0, 10080),
                               Property("speak", kPropertyTypeBoolean, true),
+                              Property("recording_id", kPropertyTypeString, std::string("auto")),
                               Property("device_tool", kPropertyTypeString, std::string("")),
                               Property("device_args", kPropertyTypeString, std::string("{}"))}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     auto& manager = AutomationScheduleManager::GetInstance();
                     const std::string message = props["message"].value<std::string>();
                     const std::string device_tool = props["device_tool"].value<std::string>();
                     const std::string device_args = props["device_args"].value<std::string>();
                     const bool speak = props["speak"].value<bool>();
+                    const std::string recording_id = props["recording_id"].value<std::string>();
                     const int after = props["after_minutes"].value<int>();
                     int id = -1;
                     if (after > 0) {
                         if (!props["date"].value<std::string>().empty())
-                            throw std::runtime_error("Không thể kết hợp after_minutes với date");
-                        id = manager.AddIn(after, message, speak, device_tool, device_args);
+                            return std::unexpected("Không thể kết hợp after_minutes với date");
+                        id = manager.AddIn(after, message, speak, device_tool, device_args, recording_id);
                     } else {
                         const int hour = props["hour"].value<int>();
                         const int minute = props["minute"].value<int>();
                         if (hour < 0 || minute < 0)
-                            throw std::runtime_error("Cần hour và minute, hoặc after_minutes");
+                            return std::unexpected("Cần hour và minute, hoặc after_minutes");
                         uint8_t days = 0;
                         if (!AutomationScheduleManager::ParseDays(props["repeat"].value<std::string>(), days))
-                            throw std::runtime_error("Chu kỳ lặp không hợp lệ");
+                            return std::unexpected("Chu kỳ lặp không hợp lệ");
                         const std::string date = props["date"].value<std::string>();
                         if (!date.empty()) {
-                            if (days != 0) throw std::runtime_error("Không thể kết hợp date với lịch lặp");
+                            if (days != 0) return std::unexpected("Không thể kết hợp date với lịch lặp");
                             time_t when;
                             if (!ParseLocalDateTime(date, hour, minute, when) || when <= time(nullptr))
-                                throw std::runtime_error("Ngày giờ phải hợp lệ và ở trong tương lai");
-                            id = manager.AddAt(when, message, speak, device_tool, device_args);
+                                return std::unexpected("Ngày giờ phải hợp lệ và ở trong tương lai");
+                            id = manager.AddAt(when, message, speak, device_tool, device_args, recording_id);
                         } else {
-                            id = manager.Add(hour, minute, days, message, speak, device_tool, device_args);
+                            id = manager.Add(hour, minute, days, message, speak, device_tool, device_args, recording_id);
                         }
                     }
-                    if (id == -2) throw std::runtime_error("Thiết bị chưa đồng bộ được giờ, thử lại sau");
-                    if (id == -3) throw std::runtime_error("Đã đủ số lịch tối đa");
-                    if (id == -4) throw std::runtime_error("Không lưu được lịch vào bộ nhớ thiết bị");
-                    if (id < 0) throw std::runtime_error("Tham số lịch không hợp lệ");
+                    if (id == -2) return std::unexpected("Thiết bị chưa đồng bộ được giờ, thử lại sau");
+                    if (id == -3) return std::unexpected("Đã đủ số lịch tối đa");
+                    if (id == -4) return std::unexpected("Không lưu được lịch vào bộ nhớ thiết bị");
+                    if (id < 0) return std::unexpected("Tham số lịch không hợp lệ");
                     return "Đã tạo lịch #" + std::to_string(id);
                 });
     mcp.AddTool("self.schedule.list", "Liệt kê toàn bộ lịch nhắc và hành động đã đặt.",
                 PropertyList(), [](const PropertyList&) -> ReturnValue { return AutomationScheduleManager::GetInstance().ListJson(); });
     mcp.AddTool("self.schedule.delete", "Xóa một lịch theo id từ self.schedule.list.",
                 PropertyList({Property("id", kPropertyTypeInteger, 1, 100000)}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     const int result = AutomationScheduleManager::GetInstance().Remove(props["id"].value<int>());
-                    if (result == 0) throw std::runtime_error("Không tìm thấy lịch");
-                    if (result < 0) throw std::runtime_error("Không lưu được thay đổi");
+                    if (result == 0) return std::unexpected("Không tìm thấy lịch");
+                    if (result < 0) return std::unexpected("Không lưu được thay đổi");
                     return true;
                 });
     mcp.AddTool("self.schedule.clear", "Xóa toàn bộ lịch. Chỉ dùng khi người dùng yêu cầu rõ ràng.",
-                PropertyList(), [](const PropertyList&) -> ReturnValue {
-                    if (!AutomationScheduleManager::GetInstance().Clear()) throw std::runtime_error("Không lưu được thay đổi");
+                PropertyList(), [](const PropertyList&) -> ToolResult {
+                    if (!AutomationScheduleManager::GetInstance().Clear())
+                        return std::unexpected("Không lưu được thay đổi");
                     return true;
                 });
 
     mcp.AddTool("self.alarm.set",
                 "Alias tương thích: đặt lịch báo thức theo giờ. Hỗ trợ repeat once/daily/weekdays/weekends/custom, "
-                "days_mask cho custom, message, device_tool/device_args và speak.",
+                "days_mask cho custom, message, recording_id, device_tool/device_args và speak.",
                 PropertyList({Property("hour", kPropertyTypeInteger, 0, 23),
                               Property("minute", kPropertyTypeInteger, 0, 59),
                               Property("message", kPropertyTypeString, std::string("Đến giờ báo thức!")),
                               Property("repeat", kPropertyTypeString, std::string("once")),
                               Property("days_mask", kPropertyTypeInteger, 0, 0, 127),
                               Property("speak", kPropertyTypeBoolean, true),
+                              Property("recording_id", kPropertyTypeString, std::string("auto")),
                               Property("device_tool", kPropertyTypeString, std::string("")),
                               Property("device_args", kPropertyTypeString, std::string("{}"))}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     uint8_t days = 0;
                     const std::string repeat = props["repeat"].value<std::string>();
                     if (repeat == "custom") {
                         days = static_cast<uint8_t>(props["days_mask"].value<int>());
-                        if (days == 0) throw std::runtime_error("custom cần days_mask khác 0");
+                        if (days == 0) return std::unexpected("custom cần days_mask khác 0");
                     }
                     else if (!AutomationScheduleManager::ParseDays(repeat, days))
-                        throw std::runtime_error("Chu kỳ lặp không hợp lệ");
+                        return std::unexpected("Chu kỳ lặp không hợp lệ");
                     const int id = AutomationScheduleManager::GetInstance().Add(
                         props["hour"].value<int>(), props["minute"].value<int>(), days,
                         props["message"].value<std::string>(), props["speak"].value<bool>(),
-                        props["device_tool"].value<std::string>(), props["device_args"].value<std::string>());
-                    if (id < 0) throw std::runtime_error("Không tạo được lịch; kiểm tra giờ và đồng bộ thời gian");
+                        props["device_tool"].value<std::string>(), props["device_args"].value<std::string>(),
+                        props["recording_id"].value<std::string>());
+                    if (id < 0)
+                        return std::unexpected("Không tạo được lịch; kiểm tra giờ và đồng bộ thời gian");
                     return "Đã đặt lịch #" + std::to_string(id);
                 });
     mcp.AddTool("self.alarm.list", "Alias tương thích: liệt kê lịch trong bộ lập lịch chung.",
@@ -907,13 +885,13 @@ void AutomationScheduleManager::RegisterMcpTools() {
                 PropertyList({Property("id", kPropertyTypeInteger, -1, -1, 100000),
                               Property("hour", kPropertyTypeInteger, -1, -1, 23),
                               Property("minute", kPropertyTypeInteger, -1, -1, 59)}),
-                [](const PropertyList& props) -> ReturnValue {
+                [](const PropertyList& props) -> ToolResult {
                     auto& manager = AutomationScheduleManager::GetInstance();
                     const int id = props["id"].value<int>();
                     const int result = id >= 0 ? manager.Remove(id) :
                         manager.RemoveAt(props["hour"].value<int>(), props["minute"].value<int>());
-                    if (result == 0) throw std::runtime_error("Không tìm thấy lịch");
-                    if (result < 0) throw std::runtime_error("Cần id hoặc cả hour và minute");
+                    if (result == 0) return std::unexpected("Không tìm thấy lịch");
+                    if (result < 0) return std::unexpected("Cần id hoặc cả hour và minute");
                     return true;
                 });
 }
