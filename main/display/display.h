@@ -23,6 +23,13 @@
 class LvglFont;
 class LvglImage;
 
+enum class DisplayRotation : uint16_t {
+    k0 = 0,
+    k90 = 90,
+    k180 = 180,
+    k270 = 270,
+};
+
 class Theme {
 public:
     Theme(const std::string& name) : name_(name) {}
@@ -90,9 +97,14 @@ public:
         (void)quality;
         return false;
     }
+    virtual bool SetRotation(DisplayRotation rotation) {
+        (void)rotation;
+        return false;
+    }
+    virtual DisplayRotation GetRotation() { return DisplayRotation::k0; }
 
-    inline int width() const { return width_; }
-    inline int height() const { return height_; }
+    virtual int width() const { return width_; }
+    virtual int height() const { return height_; }
     inline bool IsSetupUICalled() const { return setup_ui_called_; }
 
 protected:

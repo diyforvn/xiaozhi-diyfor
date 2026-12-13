@@ -17,6 +17,9 @@
 #if CONFIG_ROBOT_BASE_ENABLE
 #include "robot_emotion_hook.h"
 #endif
+#if CONFIG_DIYFOR_SCREENSAVER_ENABLE
+#include "screensaver_manager.h"
+#endif
 
 #include <driver/gpio.h>
 #include <esp_log.h>
@@ -140,6 +143,9 @@ void Application::Initialize() {
     mcp_server.AddUserOnlyTools();
 #if CONFIG_DIYFOR_AUTOMATION_ENABLE
     InitAutomationSubsystem();
+#endif
+#if CONFIG_DIYFOR_SCREENSAVER_ENABLE
+    diyfor::screensaver::ScreensaverManager::GetInstance().Init();
 #endif
     // Registration is complete here, so this is the only place the whole inventory exists.
     // It is logged because a server that accepts a bounded number of tools drops the rest
@@ -321,6 +327,9 @@ void Application::Run() {
             clock_ticks_++;
             auto display = Board::GetInstance().GetDisplay();
             display->UpdateStatusBar();
+#if CONFIG_DIYFOR_SCREENSAVER_ENABLE
+            diyfor::screensaver::ScreensaverManager::GetInstance().OnClockTick();
+#endif
 
             // Print debug info every 10 seconds
             if (clock_ticks_ % 10 == 0) {
@@ -338,6 +347,9 @@ void Application::Run() {
 
 void Application::HandleNetworkConnectedEvent() {
     ESP_LOGI(TAG, "Network connected");
+#if CONFIG_DIYFOR_SCREENSAVER_ENABLE
+    diyfor::screensaver::ScreensaverManager::GetInstance().OnNetworkConnected();
+#endif
     auto state = GetDeviceState();
 
     if (state == kDeviceStateStarting || state == kDeviceStateWifiConfiguring) {
@@ -1056,6 +1068,9 @@ void Application::HandleStateChangedEvent() {
     DeviceState new_state = state_machine_.GetState();
 #if CONFIG_ROBOT_BASE_ENABLE
     RobotEmotionHook::NotifyState(new_state);
+#endif
+#if CONFIG_DIYFOR_SCREENSAVER_ENABLE
+    diyfor::screensaver::ScreensaverManager::GetInstance().OnDeviceStateChanged(new_state);
 #endif
     clock_ticks_ = 0;
     // Any state change invalidates a pending deferred listening start;

@@ -44,6 +44,74 @@ LvglDisplay::LvglDisplay() {
     }
 }
 
+bool LvglDisplay::SetRotation(DisplayRotation rotation) {
+    if (display_ == nullptr) {
+        return false;
+    }
+
+    lv_display_rotation_t lv_rotation;
+    switch (rotation) {
+        case DisplayRotation::k0:
+            lv_rotation = LV_DISPLAY_ROTATION_0;
+            break;
+        case DisplayRotation::k90:
+            lv_rotation = LV_DISPLAY_ROTATION_90;
+            break;
+        case DisplayRotation::k180:
+            lv_rotation = LV_DISPLAY_ROTATION_180;
+            break;
+        case DisplayRotation::k270:
+            lv_rotation = LV_DISPLAY_ROTATION_270;
+            break;
+        default:
+            return false;
+    }
+
+    DisplayLockGuard lock(this);
+    if (!lock) {
+        return false;
+    }
+
+    if (lv_display_get_rotation(display_) == lv_rotation) {
+        return true;
+    }
+
+    lv_display_set_rotation(display_, lv_rotation);
+    OnDisplayRotationChanged();
+    return lv_display_get_rotation(display_) == lv_rotation;
+}
+
+DisplayRotation LvglDisplay::GetRotation() {
+    if (display_ == nullptr) {
+        return DisplayRotation::k0;
+    }
+
+    DisplayLockGuard lock(this);
+    if (!lock) {
+        return DisplayRotation::k0;
+    }
+
+    switch (lv_display_get_rotation(display_)) {
+        case LV_DISPLAY_ROTATION_90:
+            return DisplayRotation::k90;
+        case LV_DISPLAY_ROTATION_180:
+            return DisplayRotation::k180;
+        case LV_DISPLAY_ROTATION_270:
+            return DisplayRotation::k270;
+        case LV_DISPLAY_ROTATION_0:
+        default:
+            return DisplayRotation::k0;
+    }
+}
+
+int LvglDisplay::width() const {
+    return display_ == nullptr ? width_ : lv_display_get_horizontal_resolution(display_);
+}
+
+int LvglDisplay::height() const {
+    return display_ == nullptr ? height_ : lv_display_get_vertical_resolution(display_);
+}
+
 bool LvglDisplay::SetTextFont(std::shared_ptr<LvglFont> text_font) {
     if (text_font == nullptr || text_font->font() == nullptr) {
         return false;

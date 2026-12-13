@@ -15,9 +15,21 @@ Current pin map:
 | I2S BCLK / WS / DIN / DOUT | 11 / 12 / 14 / 13 |
 | LED / boot button | 48 / 0 |
 | OLED SDA / SCL | 1 / 2 |
-| OLED touch / volume up / volume down | 47 / 4 / 5 |
+| Touch T_MOSI / T_MISO / T_CS / T_SCK / T_IRQ | 18 / 15 / 9 / 17 / 8 |
 | LCD MOSI / CLK / DC / RST / CS / backlight | 18 / 17 / 3 / 46 / 10 / 16 |
-| Lamp MCP output (OLED / LCD) | 6 / 38 |
+| Extend I/O  | 4 / 5 / 6 / 7 |
+
+SPI3 dùng chung với Bus SPI của LCD và Touch
+
+I2C bus:
+- Board hỗ trợ motor: SDA / SCL / INT / INT1 / INT2 | 1 / 2 / 38 / 21 / 47 |
+- Board hỗ trợ truyền thông: SDA / SCL / INT / INT1  | 1 / 2 / 42 / 41 |
+
+Motor driver (Board hỗ trợ Motor): IN1 / IN2 / IN3 / IN4 | 39 / 40 /41 /42 |
+
+RS485 (Board truyền thông): DE / TX / RX | 38 / 39 / 40 |
+CAN (Board truyền thông): TX_CAN / RX_CAN | 47 / 21 |
+
 
 Robot Base is optional and disabled by default. Enable it only after checking the motor/servo wiring in `main/diyfor/robot_base/ROBOT_BASE.md`; the OLED touch input and the default servo GPIO both use GPIO47, so that pin must be reassigned or the touch input disabled before enabling both. Automation schedules and scenes are separately optional under **DIYfor schedules and scenes**.
 

@@ -32,6 +32,10 @@ public:
     virtual void ClearTextGlyphs() override;
     virtual bool SetTextFont(std::shared_ptr<LvglFont> text_font) override;
     virtual bool SupportsGuiOperations() const override { return true; }
+    virtual bool SetRotation(DisplayRotation rotation) override;
+    virtual DisplayRotation GetRotation() override;
+    virtual int width() const override;
+    virtual int height() const override;
 
 protected:
     esp_pm_lock_handle_t pm_lock_ = nullptr;
@@ -53,6 +57,8 @@ protected:
     esp_timer_handle_t notification_timer_ = nullptr;
     int last_displayed_clock_min_ = -1;   // -1 forces update on first idle tick
     std::unique_ptr<DynamicGlyphCache> dynamic_glyph_cache_;
+
+    virtual void OnDisplayRotationChanged() {}
 
     friend class DisplayLockGuard;
     virtual bool Lock(int timeout_ms = 0) = 0;

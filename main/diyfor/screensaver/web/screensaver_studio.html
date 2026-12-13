@@ -1,0 +1,1431 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DIYfor Screensaver Studio — LCD & OLED</title>
+<style>
+  :root {
+    --bg: #0b1120;
+    --panel: #111a2e;
+    --panel2: #17233d;
+    --border: #253659;
+    --text: #e2e8f0;
+    --muted: #94a3b8;
+    --accent: #38bdf8;
+    --accent2: #22c55e;
+    --warn: #f97316;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: radial-gradient(circle at top right, #162447, var(--bg) 55%);
+    color: var(--text);
+    min-height: 100vh;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 16px 24px;
+    border-bottom: 1px solid var(--border);
+    background: rgba(11, 17, 32, 0.85);
+    backdrop-filter: blur(8px);
+    position: sticky;
+    top: 0;
+    z-index: 20;
+  }
+  .brand h1 { margin: 0; font-size: 18px; letter-spacing: 0.2px; }
+  .brand p { margin: 2px 0 0; font-size: 12px; color: var(--muted); }
+  .header-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  input[type="url"] {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 10px;
+    width: 230px;
+    font-size: 13px;
+  }
+  button, select {
+    font: inherit;
+    color: var(--text);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 13px;
+    cursor: pointer;
+    transition: 0.15s ease;
+    font-size: 13px;
+  }
+  button:hover { border-color: var(--accent); transform: translateY(-1px); }
+  button.primary { background: #0284c7; border-color: #38bdf8; font-weight: 600; }
+  button.success { background: #15803d; border-color: #22c55e; font-weight: 600; }
+  button.warn { background: #c2410c; border-color: #fb923c; font-weight: 600; }
+  button.danger { background: #7f1d1d; border-color: #ef4444; font-weight: 600; }
+  button.active { outline: 2px solid var(--accent); background: #0c4a6e; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(340px, 470px) 1fr;
+    gap: 20px;
+    max-width: 1320px;
+    margin: 0 auto;
+    padding: 20px 24px 36px;
+  }
+  @media (max-width: 980px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 16px;
+    padding: 16px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+  .card h2 {
+    margin: 0 0 12px;
+    font-size: 15px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .tabs { display: flex; gap: 8px; margin-bottom: 14px; }
+  .tab { flex: 1; text-align: center; padding: 9px; border-radius: 10px; background: var(--panel2); border: 1px solid var(--border); cursor: pointer; font-size: 13px; font-weight: 600; }
+  .tab.active { background: #0c4a6e; border-color: var(--accent); color: #fff; }
+  .tab.disabled { opacity: 0.6; }
+
+  .preview-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .preview-controls {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+    width: 100%;
+  }
+  .preview-controls label {
+    display: flex;
+    flex-direction: column;
+    gap: 5px;
+    color: var(--muted);
+    font-size: 12px;
+  }
+  .preview-controls select { width: 100%; }
+  #orientationStatus { grid-column: 1 / -1; margin: 0; }
+  .lcd-bezel {
+    background: #050811;
+    padding: 14px;
+    border-radius: 18px;
+    border: 2px solid #2a3a5c;
+    box-shadow: inset 0 0 18px rgba(0, 0, 0, 0.8), 0 10px 25px rgba(0, 0, 0, 0.5);
+    position: relative;
+  }
+  canvas {
+    display: block;
+    border-radius: 8px;
+    cursor: crosshair;
+    max-width: 100%;
+    height: auto;
+    background: #000;
+    transform-origin: center;
+    transition: transform 0.2s ease;
+  }
+  .hud-sim {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    justify-content: center;
+    width: 100%;
+  }
+  .hint { font-size: 12px; color: var(--muted); text-align: center; line-height: 1.45; }
+
+  .scene-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 16px; }
+  .scene-btn {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 4px;
+    padding: 11px;
+    text-align: left;
+  }
+  .scene-btn .title { font-weight: 700; font-size: 13px; }
+  .scene-btn .sub { font-size: 11px; color: var(--muted); line-height: 1.35; }
+
+  .wp-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 14px; }
+  .wp-btn {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 10px;
+    text-align: left;
+  }
+  .swatch {
+    width: 26px;
+    height: 26px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.3);
+    flex-shrink: 0;
+  }
+
+  .species-palette {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    margin-bottom: 10px;
+  }
+  .sp-add-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 10px;
+    font-size: 12px;
+    border-radius: 999px;
+  }
+  .sp-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.5);
+    display: inline-block;
+  }
+  .roster-box {
+    background: #0b1325;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+    margin-bottom: 14px;
+  }
+  .roster-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: var(--muted);
+    margin-bottom: 8px;
+  }
+  .roster-chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .roster-chip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  .roster-chip:hover { border-color: #ef4444; background: #2c1520; }
+  .roster-chip .rm { color: #fca5a5; font-weight: 700; }
+
+  .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  @media (max-width: 600px) { .form-grid { grid-template-columns: 1fr; } }
+  .field { display: flex; flex-direction: column; gap: 6px; }
+  .field label { font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+  .field label strong { color: var(--text); }
+  input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .toggle {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 9px 12px;
+    font-size: 13px;
+  }
+  .toggle input { width: 18px; height: 18px; accent-color: var(--accent); cursor: pointer; }
+
+  .section-title {
+    margin: 16px 0 10px;
+    padding-top: 14px;
+    border-top: 1px solid var(--border);
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .status-pill {
+    font-size: 12px;
+    padding: 5px 10px;
+    border-radius: 999px;
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--muted);
+  }
+  .status-pill.ok { border-color: #22c55e; color: #86efac; }
+  pre {
+    background: #060b16;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px;
+    font-size: 12px;
+    overflow: auto;
+    max-height: 170px;
+    color: #93c5fd;
+    margin: 10px 0 0;
+  }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <div class="brand">
+    <h1>DIYfor Screensaver Studio</h1>
+    <p>File HTML độc lập. Mặc định thử xiaozhi.local; nếu không tìm thấy, nhập IP của ESP32.</p>
+  </div>
+  <div class="header-actions">
+    <span id="connectionStatus" class="status-pill">Đang kết nối thiết bị...</span>
+    <input id="deviceAddress" type="url" aria-label="Địa chỉ ESP32" spellcheck="false">
+    <button id="btnConnect" class="primary">Kết nối / tải cấu hình</button>
+    <button id="btnPush" class="success">Lưu cấu hình xuống ESP32</button>
+    <button id="btnDownloadH">Tải screensaver_defaults.h</button>
+    <button id="btnCopyJson">Copy JSON</button>
+  </div>
+</header>
+
+<main class="layout">
+  <!-- LEFT: LIVE INTERACTIVE SIMULATOR -->
+  <section class="card">
+    <h2><span>Xem trước trực tiếp (Hình động)</span></h2>
+    <div class="preview-controls">
+      <label>Độ phân giải mô phỏng
+      <select id="resSelect" title="Độ phân giải LCD">
+        <option value="320x240">320 x 240 (Ngang)</option>
+        <option value="240x320">240 x 320 (Dọc)</option>
+        <option value="240x240">240 x 240 (Vuông)</option>
+      </select>
+      </label>
+      <label>Hướng LCD
+      <select id="lcdRotation" title="Hướng LCD sẽ lưu và áp dụng lên ESP32">
+        <option value="0">Ngang</option>
+        <option value="90">Dọc (xoay phải)</option>
+        <option value="180">Ngang (lật 180°)</option>
+        <option value="270">Dọc (xoay trái)</option>
+      </select>
+      </label>
+      <p id="orientationStatus" class="hint">Chọn hướng để xem trước; nhấn “Lưu cấu hình xuống ESP32” để áp dụng.</p>
+    </div>
+    <div class="preview-wrap">
+      <div class="lcd-bezel">
+        <canvas id="previewCanvas" width="320" height="240"></canvas>
+      </div>
+      <div class="hud-sim">
+        <button id="simFeed" class="active">Cho ăn</button>
+        <button id="simTease">Chọc ghẹo / Trêu</button>
+        <select id="simSpeciesSelect" title="Chọn loài tương ứng để thêm"></select>
+        <button id="simAdd" class="primary">+ Thêm loài</button>
+        <button id="simRemove" class="danger">- Bớt</button>
+        <button id="simShowOnEsp">Hiện trên ESP32</button>
+      </div>
+      <p class="hint">
+        Nhấp chuột trực tiếp vào màn hình LCD mô phỏng:<br>
+        • Chế độ <b>Cho ăn</b>: thả mồi/trái cây/hạt tương ứng từng cảnh; nhấp trúng sinh vật sẽ trêu ghẹo.<br>
+        • Chế độ <b>Chọc ghẹo</b>: làm sinh vật giật mình nhảy/bơi nhanh (cá nóc sẽ phồng to!).
+      </p>
+    </div>
+  </section>
+
+  <!-- RIGHT: BRANCHES & PARAMETERS -->
+  <section class="card">
+    <div class="tabs">
+      <div id="tabLcd" class="tab active">Nhánh LCD (4 Cảnh sinh thái)</div>
+      <div id="tabOled" class="tab disabled">Nhánh OLED (Sắp phát triển)</div>
+    </div>
+
+    <div id="lcdPanel">
+      <div class="scene-grid">
+        <button class="scene-btn active" data-scene="aquarium">
+          <span class="title">Bể cá (Aquarium)</span>
+          <span class="sub">8 loài cá: Cá hề, Cá mập, Cá nóc, Koi, Thần tiên...</span>
+        </button>
+        <button class="scene-btn" data-scene="farm">
+          <span class="title">Nông trại (Farm)</span>
+          <span class="sub">7 loài gia cầm: Gà mái, Gà trống, Gà con, Vịt, Ngỗng, Gà tây</span>
+        </button>
+        <button class="scene-btn" data-scene="zoo">
+          <span class="title">Vườn thú (Zoo)</span>
+          <span class="sub">7 loài thú: Sư tử, Hổ, Voi, Hươu cao cổ, Gấu trúc, Khỉ, Ngựa vằn</span>
+        </button>
+        <button class="scene-btn" data-scene="sky">
+          <span class="title">Bầu trời (Sky)</span>
+          <span class="sub">6 loài chim: Đại bàng, Vẹt, Chim én, Bồ câu, Cú mèo, Hồng hạc</span>
+        </button>
+        <button class="scene-btn" data-scene="none">
+          <span class="title">Tắt màn hình chờ</span>
+          <span class="sub">Giữ giao diện mặc định của XiaoZhi</span>
+        </button>
+      </div>
+
+      <div class="section-title">Thông số chung</div>
+      <div class="form-grid">
+        <div class="toggle"><span>Bật màn hình chờ</span><input type="checkbox" id="enabled"></div>
+        <div class="toggle"><span>Hiện đồng hồ (HH:MM)</span><input type="checkbox" id="show_clock"></div>
+        <div class="toggle"><span>Hiện thanh nút tương tác</span><input type="checkbox" id="show_hud"></div>
+        <div class="toggle"><span>Chạm màn hình để thoát ngay</span><input type="checkbox" id="touch_to_wake"></div>
+        <div class="field">
+          <label>Thời gian chờ vào Idle <strong id="val_idle_timeout_sec">10s</strong></label>
+          <input type="range" id="idle_timeout_sec" min="0" max="120" step="1">
+        </div>
+        <div class="field">
+          <label>Tốc độ khung hình (FPS) <strong id="val_fps">24</strong></label>
+          <input type="range" id="fps" min="10" max="30" step="1">
+        </div>
+      </div>
+
+      <!-- AQUARIUM SETTINGS -->
+      <div id="aquariumSettings">
+        <div class="section-title">Bể cá — Danh sách loài cá &amp; Hình nền</div>
+        <div class="species-palette" id="aqPalette"></div>
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Cá đang bơi trong bể (<strong id="aqRosterCount">0</strong>/16) — bấm vào thẻ để xóa</span>
+          </div>
+          <div class="roster-chips" id="aqRoster"></div>
+        </div>
+        <div class="wp-grid" id="aqWallpapers">
+          <button class="wp-btn active" data-wp="tropical_reef"><span class="swatch" style="background:linear-gradient(#178FD6,#073668)"></span><span><b>Rạn san hô</b><br><small>Xanh nhiệt đới sáng</small></span></button>
+          <button class="wp-btn" data-wp="sunset_lagoon"><span class="swatch" style="background:linear-gradient(#3B4D80,#FFAB76)"></span><span><b>Hoàng hôn</b><br><small>Nắng chiều ấm áp</small></span></button>
+          <button class="wp-btn" data-wp="deep_ocean"><span class="swatch" style="background:linear-gradient(#093159,#030D1E)"></span><span><b>Đại dương sâu</b><br><small>Xanh thẫm dịu mắt</small></span></button>
+          <button class="wp-btn" data-wp="emerald_pond"><span class="swatch" style="background:linear-gradient(#16695C,#072B27)"></span><span><b>Hồ ngọc bích</b><br><small>Thủy sinh xanh rêu</small></span></button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Tốc độ bơi (%) <strong id="val_aq_fish_speed">100%</strong></label><input type="range" id="aq_fish_speed" min="40" max="200" step="5"></div>
+          <div class="field"><label>Số bụi rong rêu <strong id="val_aq_seaweed_count">6</strong></label><input type="range" id="aq_seaweed_count" min="1" max="14" step="1"></div>
+          <div class="toggle"><span>Cá nhả bọt &amp; sủi khí</span><input type="checkbox" id="aq_bubbles"></div>
+          <div class="toggle"><span>Tia sáng mặt nước</span><input type="checkbox" id="aq_light_rays"></div>
+        </div>
+      </div>
+
+      <!-- FARM SETTINGS -->
+      <div id="farmSettings" class="hidden">
+        <div class="section-title">Nông trại — Danh sách gia cầm &amp; Hình nền</div>
+        <div class="species-palette" id="farmPalette"></div>
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Gia cầm trong nông trại (<strong id="farmRosterCount">0</strong>/16) — bấm vào thẻ để xóa</span>
+          </div>
+          <div class="roster-chips" id="farmRoster"></div>
+        </div>
+        <div class="wp-grid" id="farmWallpapers">
+          <button class="wp-btn active" data-wp="sunny_meadow"><span class="swatch" style="background:linear-gradient(#42A5F5,#7ED957)"></span><span><b>Đồng cỏ nắng</b><br><small>Trời xanh tươi sáng</small></span></button>
+          <button class="wp-btn" data-wp="golden_sunset"><span class="swatch" style="background:linear-gradient(#4A3F7A,#FF8A5B)"></span><span><b>Hoàng hôn vàng</b><br><small>Chiều tà ấm áp</small></span></button>
+          <button class="wp-btn" data-wp="starry_night"><span class="swatch" style="background:linear-gradient(#0B1026,#2E5E2E)"></span><span><b>Đêm đầy sao</b><br><small>Ánh trăng yên tĩnh</small></span></button>
+          <button class="wp-btn" data-wp="spring_blossom"><span class="swatch" style="background:linear-gradient(#7EC8E3,#F8BBD0)"></span><span><b>Mùa xuân hoa đào</b><br><small>Cây hoa nở rộ</small></span></button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Tốc độ gia cầm (%) <strong id="val_farm_speed">100%</strong></label><input type="range" id="farm_speed" min="40" max="200" step="5"></div>
+          <div class="field">
+            <label>Hiệu ứng thời tiết</label>
+            <select id="farm_weather">
+              <option value="breeze">Gió nhẹ &amp; lá bay</option>
+              <option value="petals">Cánh hoa rơi</option>
+              <option value="fireflies">Đom đóm bay</option>
+              <option value="clear">Quang đãng</option>
+            </select>
+          </div>
+          <div class="toggle"><span>Hiện ao vịt/ngỗng bơi</span><input type="checkbox" id="farm_show_pond"></div>
+        </div>
+      </div>
+
+      <!-- ZOO SETTINGS -->
+      <div id="zooSettings" class="hidden">
+        <div class="section-title">Vườn thú — Danh sách thú vật &amp; Hình nền</div>
+        <div class="species-palette" id="zooPalette"></div>
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Thú vật trong vườn thú (<strong id="zooRosterCount">0</strong>/14) — bấm vào thẻ để xóa</span>
+          </div>
+          <div class="roster-chips" id="zooRoster"></div>
+        </div>
+        <div class="wp-grid" id="zooWallpapers">
+          <button class="wp-btn active" data-wp="safari_savanna"><span class="swatch" style="background:linear-gradient(#38BDF8,#C5A85C)"></span><span><b>Thảo nguyên Savanna</b><br><small>Cây bao báp nắng vàng</small></span></button>
+          <button class="wp-btn" data-wp="bamboo_forest"><span class="swatch" style="background:linear-gradient(#64B5F6,#2E7D32)"></span><span><b>Rừng trúc xanh</b><br><small>Mát mẻ thanh bình</small></span></button>
+          <button class="wp-btn" data-wp="tropical_jungle"><span class="swatch" style="background:linear-gradient(#26A69A,#1B5E20)"></span><span><b>Rừng nhiệt đới</b><br><small>Tán lá xanh thẫm</small></span></button>
+          <button class="wp-btn" data-wp="moonlit_safari"><span class="swatch" style="background:linear-gradient(#0B132B,#3A5A40)"></span><span><b>Đêm thảo nguyên</b><br><small>Trăng sao yên tĩnh</small></span></button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Tốc độ thú (%) <strong id="val_zoo_speed">100%</strong></label><input type="range" id="zoo_speed" min="40" max="200" step="5"></div>
+          <div class="field">
+            <label>Hiệu ứng thời tiết</label>
+            <select id="zoo_weather">
+              <option value="breeze">Gió nhẹ &amp; lá bay</option>
+              <option value="petals">Cánh hoa rơi</option>
+              <option value="fireflies">Đom đóm đêm</option>
+              <option value="clear">Quang đãng</option>
+            </select>
+          </div>
+          <div class="toggle"><span>Hiện cây cối &amp; hồ nước</span><input type="checkbox" id="zoo_show_trees"></div>
+        </div>
+      </div>
+
+      <!-- SKY SETTINGS -->
+      <div id="skySettings" class="hidden">
+        <div class="section-title">Bầu trời — Danh sách chim bay &amp; Hình nền</div>
+        <div class="species-palette" id="skyPalette"></div>
+        <div class="roster-box">
+          <div class="roster-head">
+            <span>Chim đang bay trên trời (<strong id="skyRosterCount">0</strong>/14) — bấm vào thẻ để xóa</span>
+          </div>
+          <div class="roster-chips" id="skyRoster"></div>
+        </div>
+        <div class="wp-grid" id="skyWallpapers">
+          <button class="wp-btn active" data-wp="blue_sky"><span class="swatch" style="background:linear-gradient(#0284C7,#BAE6FD)"></span><span><b>Trời xanh mây trắng</b><br><small>Nắng đẹp trong lành</small></span></button>
+          <button class="wp-btn" data-wp="golden_dusk"><span class="swatch" style="background:linear-gradient(#311B5B,#FF7043)"></span><span><b>Hoàng hôn rực rỡ</b><br><small>Chiều tím ánh cam</small></span></button>
+          <button class="wp-btn" data-wp="aurora_night"><span class="swatch" style="background:linear-gradient(#050B18,#2DD4BF)"></span><span><b>Đêm cực quang</b><br><small>Dải cực quang huyền ảo</small></span></button>
+          <button class="wp-btn" data-wp="rainbow_morning"><span class="swatch" style="background:linear-gradient(#38BDF8,#FCE7F3)"></span><span><b>Bình minh cầu vồng</b><br><small>Cầu vồng 7 sắc</small></span></button>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Tốc độ bay (%) <strong id="val_sky_speed">100%</strong></label><input type="range" id="sky_speed" min="40" max="200" step="5"></div>
+          <div class="field">
+            <label>Hiệu ứng bầu trời</label>
+            <select id="sky_weather">
+              <option value="breeze">Làn gió nhẹ</option>
+              <option value="sparkles">Ánh sao lấp lánh</option>
+              <option value="rain">Mưa phùn nhẹ</option>
+              <option value="clear">Quang đãng</option>
+            </select>
+          </div>
+          <div class="toggle"><span>Hiện mây trôi &amp; khinh khí cầu</span><input type="checkbox" id="sky_show_clouds"></div>
+        </div>
+      </div>
+
+      <div class="section-title">Cấu hình JSON / MCP</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap">
+        <button id="btnReset">Khôi phục mặc định</button>
+        <button id="btnCopyMcp">Copy lệnh MCP</button>
+      </div>
+      <pre id="jsonOutput"></pre>
+    </div>
+
+    <div id="oledPanel" class="hidden">
+      <div style="padding:20px;border:1px dashed var(--border);border-radius:12px;text-align:center;color:var(--muted)">
+        <h3 style="margin-top:0;color:var(--text)">Nhánh OLED (`main/diyfor/screensaver/oled/`)</h3>
+        <p>Phần khung code nhánh OLED đã được tạo sẵn và tách riêng khỏi nhánh LCD.<br>
+        Bước tiếp theo có thể bổ sung các màn hình chờ đơn sắc 128x64 / 128x32 tại đây.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+const CATALOG = {
+  aquarium: {
+    rosterKey: "aq_species", max: 16,
+    species: [
+      { id: "clownfish", name: "Cá hề", color: "#FF6B2B" },
+      { id: "blue_tang", name: "Cá xanh", color: "#1E88E5" },
+      { id: "goldfish",  name: "Cá vàng", color: "#FFB300" },
+      { id: "neon",      name: "Cá neon", color: "#00BFA5" },
+      { id: "koi",       name: "Cá Koi", color: "#EF5350" },
+      { id: "angelfish", name: "Cá thần tiên", color: "#AB47BC" },
+      { id: "puffer",    name: "Cá nóc", color: "#D4A017" },
+      { id: "shark",     name: "Cá mập mini", color: "#607D8B" }
+    ]
+  },
+  farm: {
+    rosterKey: "farm_species", max: 16,
+    species: [
+      { id: "chicken", name: "Gà mái", color: "#FFE082" },
+      { id: "rooster", name: "Gà trống", color: "#E65100" },
+      { id: "chick",   name: "Gà con", color: "#FFEE58" },
+      { id: "duck",    name: "Vịt trắng", color: "#ECEFF1" },
+      { id: "mallard", name: "Vịt trời", color: "#2E7D32" },
+      { id: "goose",   name: "Ngỗng trắng", color: "#B0BEC5" },
+      { id: "turkey",  name: "Gà tây", color: "#8D6E63" }
+    ]
+  },
+  zoo: {
+    rosterKey: "zoo_species", max: 14,
+    species: [
+      { id: "lion",     name: "Sư tử", color: "#F59E0B" },
+      { id: "tiger",    name: "Hổ vằn", color: "#EA580C" },
+      { id: "elephant", name: "Voi", color: "#78909C" },
+      { id: "giraffe",  name: "Hươu cao cổ", color: "#FBBF24" },
+      { id: "panda",    name: "Gấu trúc", color: "#E2E8F0" },
+      { id: "monkey",   name: "Khỉ", color: "#A16207" },
+      { id: "zebra",    name: "Ngựa vằn", color: "#CBD5E1" }
+    ]
+  },
+  sky: {
+    rosterKey: "sky_species", max: 14,
+    species: [
+      { id: "eagle",    name: "Đại bàng", color: "#795548" },
+      { id: "parrot",   name: "Vẹt nhiệt đới", color: "#EF4444" },
+      { id: "swallow",  name: "Chim én", color: "#1E3A8A" },
+      { id: "dove",     name: "Bồ câu", color: "#F8FAFC" },
+      { id: "owl",      name: "Cú mèo", color: "#8D6E63" },
+      { id: "flamingo", name: "Hồng hạc", color: "#F472B6" }
+    ]
+  }
+};
+
+const DEFAULTS = {
+  enabled: true,
+  lcd_scene: "aquarium",
+  oled_scene: "none",
+  idle_timeout_sec: 10,
+  fps: 24,
+  show_clock: true,
+  show_hud: true,
+  touch_to_wake: false,
+  aq_wallpaper: "tropical_reef",
+  aq_fish_speed: 100,
+  aq_seaweed_count: 6,
+  aq_bubbles: true,
+  aq_light_rays: true,
+  aq_species: ["clownfish", "blue_tang", "goldfish"],
+  farm_wallpaper: "sunny_meadow",
+  farm_speed: 100,
+  farm_show_pond: true,
+  farm_weather: "breeze",
+  farm_species: ["chicken", "rooster", "chick", "duck", "mallard"],
+  zoo_wallpaper: "safari_savanna",
+  zoo_speed: 100,
+  zoo_show_trees: true,
+  zoo_weather: "breeze",
+  zoo_species: ["lion", "elephant", "giraffe", "panda"],
+  sky_wallpaper: "blue_sky",
+  sky_speed: 100,
+  sky_show_clouds: true,
+  sky_weather: "breeze",
+  sky_species: ["eagle", "parrot", "swallow", "dove"]
+};
+
+let cfg = structuredClone(DEFAULTS);
+try {
+  const saved = localStorage.getItem("diyfor_screensaver_cfg_v2");
+  if (saved) cfg = { ...structuredClone(DEFAULTS), ...JSON.parse(saved) };
+} catch {}
+
+let touchMode = "feed";
+let deviceConnected = false;
+let orientationSupported = true;
+let deviceBaseUrl = "http://xiaozhi.local:8080";
+try {
+  const requestedDevice = new URLSearchParams(window.location.search).get("device");
+  deviceBaseUrl = requestedDevice || localStorage.getItem("diyfor_screensaver_device") || deviceBaseUrl;
+} catch {}
+
+const canvas = document.getElementById("previewCanvas");
+const ctx = canvas.getContext("2d");
+
+function rnd(a, b) { return a + Math.random() * (b - a); }
+
+function updateOrientationPreview() {
+  const [baseWidth, baseHeight] = document.getElementById("resSelect").value.split("x").map(Number);
+  const rotation = Number(document.getElementById("lcdRotation").value);
+  const swapsAxes = rotation === 90 || rotation === 270;
+  const width = swapsAxes ? baseHeight : baseWidth;
+  const height = swapsAxes ? baseWidth : baseHeight;
+  canvas.style.transform = rotation === 180 ? "rotate(180deg)" : "none";
+  if (canvas.width !== width || canvas.height !== height) {
+    canvas.width = width;
+    canvas.height = height;
+    seaweeds = [];
+    syncSimEntities();
+  }
+}
+
+const AQ_WP = {
+  tropical_reef: { top: "#178FD6", bot: "#073668", surf: "#8CE8FF", sandT: "#E6C687", sandB: "#B59150" },
+  sunset_lagoon: { top: "#3B4D80", bot: "#0C1A36", surf: "#FFAB76", sandT: "#C99E67", sandB: "#8F6B40" },
+  deep_ocean:    { top: "#093159", bot: "#030D1E", surf: "#4FC3F7", sandT: "#4A5B6E", sandB: "#283340" },
+  emerald_pond:  { top: "#16695C", bot: "#072B27", surf: "#80CBC4", sandT: "#9E8F64", sandB: "#6D6142" }
+};
+const FARM_WP = {
+  sunny_meadow:   { skyT: "#42A5F5", skyB: "#B3E5FC", sun: "#FFEB3B", hill: "#66BB6A", gT: "#7ED957", gB: "#4CAF50", pO: "#29B6F6", pI: "#81D4FA", barn: "#D32F2F", roof: "#5D4037", night: false },
+  golden_sunset:  { skyT: "#4A3F7A", skyB: "#FF8A5B", sun: "#FFD166", hill: "#557A46", gT: "#7CB342", gB: "#4E7C26", pO: "#3B7A9E", pI: "#74B4D6", barn: "#A93226", roof: "#4E342E", night: false },
+  starry_night:   { skyT: "#0B1026", skyB: "#1D2D50", sun: "#FFF59D", hill: "#1E4620", gT: "#2E5E2E", gB: "#1B3B1B", pO: "#1A486B", pI: "#296E9C", barn: "#6D2121", roof: "#2B2121", night: true },
+  spring_blossom: { skyT: "#7EC8E3", skyB: "#FCE4EC", sun: "#FFF176", hill: "#81C784", gT: "#8BC34A", gB: "#689F38", pO: "#4FC3F7", pI: "#81D4FA", barn: "#E57373", roof: "#795548", night: false }
+};
+const ZOO_WP = {
+  safari_savanna:  { skyT: "#38BDF8", skyB: "#FDE68A", sun: "#FACC15", gT: "#C5A85C", gB: "#8F7232", trunk: "#6D4C41", leaf: "#558B2F", pool: "#38BDF8", night: false },
+  bamboo_forest:   { skyT: "#64B5F6", skyB: "#C8E6C9", sun: "#FFF59D", gT: "#66BB6A", gB: "#2E7D32", trunk: "#388E3C", leaf: "#81C784", pool: "#4FC3F7", night: false },
+  tropical_jungle: { skyT: "#26A69A", skyB: "#B2DFDB", sun: "#FFE082", gT: "#43A047", gB: "#1B5E20", trunk: "#5D4037", leaf: "#2E7D32", pool: "#29B6F6", night: false },
+  moonlit_safari:  { skyT: "#0B132B", skyB: "#1C2541", sun: "#FFFDE7", gT: "#3A5A40", gB: "#1F3623", trunk: "#4A3B32", leaf: "#2D4F37", pool: "#1D4E89", night: true }
+};
+const SKY_WP = {
+  blue_sky:        { skyT: "#0284C7", skyB: "#BAE6FD", sun: "#FDE047", cloud: "#FFFFFF", hill: "#2F855A", night: false },
+  golden_dusk:     { skyT: "#311B5B", skyB: "#FF7043", sun: "#FFD54F", cloud: "#FFCCBC", hill: "#2E153B", night: false },
+  aurora_night:    { skyT: "#050B18", skyB: "#112240", sun: "#FFFDE7", cloud: "#334155", hill: "#091020", night: true, aurora: true },
+  rainbow_morning: { skyT: "#38BDF8", skyB: "#FCE7F3", sun: "#FEF08A", cloud: "#FFFFFF", hill: "#34D399", night: false, rainbow: true }
+};
+
+let simTime = 0;
+let fishes = [], seaweeds = [], bubbles = [], aqFood = [], ripples = [];
+let farmBirds = [], grains = [], farmParticles = [];
+let zooAnimals = [], zooTreats = [], zooParticles = [];
+let skyBirds = [], skySeeds = [], skyParticles = [];
+
+function syncRoster(list, desired, makeItem) {
+  const next = [];
+  const used = new Array(list.length).fill(false);
+  desired.forEach(sp => {
+    const idx = list.findIndex((e, i) => !used[i] && e.sp === sp);
+    if (idx >= 0) { used[idx] = true; next.push(list[idx]); }
+    else next.push(makeItem(sp));
+  });
+  return next;
+}
+
+function syncSimEntities() {
+  const W = canvas.width, H = canvas.height;
+  const surfY = Math.max(12, H / 15), sandY = H - Math.max(20, H / 7);
+  fishes = syncRoster(fishes, cfg.aq_species, sp => {
+    const right = Math.random() > 0.5;
+    const spd = sp === "shark" ? 44 : (sp === "puffer" ? 26 : rnd(28, 44));
+    return { sp, x: rnd(W * 0.15, W * 0.85), y: rnd(surfY + 20, sandY - 22), vx: right ? spd : -spd, vy: rnd(-4, 4), spd, scale: sp === "shark" ? 1.2 : (sp === "neon" ? 0.82 : rnd(0.9, 1.15)), phase: rnd(0, 6.28), scared: 0, happy: 0, bcd: rnd(0.6, 2.5), right };
+  });
+
+  if (seaweeds.length !== cfg.aq_seaweed_count) {
+    seaweeds = [];
+    for (let i = 0; i < cfg.aq_seaweed_count; i++) {
+      const slot = W / (cfg.aq_seaweed_count + 1);
+      seaweeds.push({ x: slot * (i + 1) + rnd(-slot * 0.25, slot * 0.25), h: rnd(30, 65), phase: rnd(0, 6.28), blades: i % 2 === 0 ? 3 : 2, c1: ["#1B5E20", "#00695C", "#33691E"][i % 3], c2: ["#66BB6A", "#4DB6AC", "#9CCC65"][i % 3] });
+    }
+  }
+
+  const horY = H * 0.4;
+  farmBirds = syncRoster(farmBirds, cfg.farm_species, sp => ({
+    sp, variant: Math.floor(Math.random() * 3), x: rnd(W * 0.15, W * 0.85), y: rnd(horY + 20, H - 24),
+    tx: rnd(20, W - 20), ty: rnd(horY + 20, H - 22), vx: 0, vy: 0, jy: 0, jvy: 0,
+    wait: rnd(0.2, 1.3), peck: 0, scared: 0, happy: 0, phase: rnd(0, 6.28),
+    scale: sp === "chick" ? 0.72 : (sp === "goose" || sp === "turkey" ? 1.18 : 1.0), right: Math.random() > 0.5
+  }));
+
+  zooAnimals = syncRoster(zooAnimals, cfg.zoo_species, sp => ({
+    sp, x: rnd(W * 0.15, W * 0.85), y: rnd(horY + 24, H - 22),
+    tx: rnd(24, W - 24), ty: rnd(horY + 24, H - 22), vx: 0, vy: 0, jy: 0, jvy: 0,
+    wait: rnd(0.2, 1.3), eat: 0, scared: 0, happy: 0, phase: rnd(0, 6.28),
+    scale: sp === "elephant" ? 1.15 : (sp === "monkey" ? 0.88 : 1.0), right: Math.random() > 0.5
+  }));
+
+  skyBirds = syncRoster(skyBirds, cfg.sky_species, sp => {
+    const right = Math.random() > 0.5;
+    const spd = sp === "swallow" ? 48 : (sp === "owl" ? 28 : rnd(32, 42));
+    return { sp, x: rnd(W * 0.15, W * 0.85), y: rnd(24, H - 36), vx: right ? spd : -spd, vy: rnd(-5, 5), spd, scale: sp === "eagle" || sp === "flamingo" ? 1.15 : (sp === "swallow" ? 0.85 : 1.0), phase: rnd(0, 6.28), scared: 0, happy: 0, right };
+  });
+}
+
+function addSpeciesToRoster(sceneId, spId, x, y) {
+  const cat = CATALOG[sceneId];
+  if (!cat) return false;
+  const list = cfg[cat.rosterKey];
+  if (list.length >= cat.max) {
+    alert(`Đã đạt tối đa ${cat.max} cá thể cho cảnh này!`);
+    return false;
+  }
+  const chosen = spId || cat.species[list.length % cat.species.length].id;
+  list.push(chosen);
+  syncSimEntities();
+  updateUiValues();
+  return chosen;
+}
+
+function removeSpeciesAt(sceneId, index) {
+  const cat = CATALOG[sceneId];
+  if (!cat) return;
+  const list = cfg[cat.rosterKey];
+  if (list.length <= 1) return;
+  if (index >= 0 && index < list.length) list.splice(index, 1);
+  else list.pop();
+  syncSimEntities();
+  updateUiValues();
+}
+
+function triggerSimAction(action, x, y, spId) {
+  const W = canvas.width, H = canvas.height;
+  x = x ?? W / 2; y = y ?? H / 2;
+  if (action === "add") {
+    const chosen = addSpeciesToRoster(cfg.lcd_scene, spId || document.getElementById("simSpeciesSelect").value, x, y);
+    if (chosen && cfg.lcd_scene === "aquarium") ripples.push({ x, y, r: 3, maxR: 24, col: "#80DEEA" });
+    return chosen;
+  }
+  if (action === "remove") {
+    removeSpeciesAt(cfg.lcd_scene, -1);
+    return true;
+  }
+  if (cfg.lcd_scene === "aquarium") {
+    if (action === "feed") {
+      for (let i = 0; i < 5; i++) aqFood.push({ x: Math.max(8, Math.min(W - 8, x + rnd(-14, 14))), y: Math.max(18, y + rnd(-6, 6)), vy: rnd(13, 21), col: i % 2 ? "#FF8A65" : "#FFD54F" });
+      ripples.push({ x, y, r: 3, maxR: 18, col: "#FFE082" });
+    } else if (action === "tease") {
+      ripples.push({ x, y, r: 3, maxR: 32, col: "#E0F7FA" });
+      const rad = Math.min(W, H) * 0.42;
+      fishes.forEach(f => {
+        const dx = f.x - x, dy = f.y - y, d = Math.hypot(dx, dy) || 1;
+        if (d < rad) { f.vx = (dx / d) * f.spd * 2.8; f.vy = (dy / d) * f.spd * 1.9; f.right = f.vx >= 0; f.scared = 1.6; bubbles.push({ x: f.x, y: f.y - 3, vy: rnd(25, 40), r: 2.6, ph: rnd(0, 6) }); }
+      });
+    }
+  } else if (cfg.lcd_scene === "farm") {
+    const horY = H * 0.4;
+    if (action === "feed") {
+      for (let i = 0; i < 6; i++) grains.push({ x: Math.max(10, Math.min(W - 10, x + rnd(-18, 18))), y: Math.max(horY + 14, Math.min(H - 12, y + rnd(-10, 12))), col: i % 2 ? "#FFA726" : "#FFD54F" });
+      farmParticles.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, col: "#FFF59D", kind: 1 });
+    } else if (action === "tease") {
+      farmParticles.push({ x, y, vx: 0, vy: 0, life: 0.5, max: 0.5, col: "#FFFFFF", kind: 1 });
+      const rad = Math.min(W, H) * 0.42;
+      farmBirds.forEach(b => {
+        const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 1;
+        if (d < rad) { b.vx = (dx / d) * 76; b.vy = (dy / d) * 44; b.right = b.vx >= 0; b.jvy = -85; b.scared = 1.4; b.wait = 0; }
+      });
+    }
+  } else if (cfg.lcd_scene === "zoo") {
+    const horY = H * 0.38;
+    if (action === "feed") {
+      for (let i = 0; i < 5; i++) zooTreats.push({ x: Math.max(12, Math.min(W - 12, x + rnd(-18, 18))), y: Math.max(horY + 18, Math.min(H - 14, y + rnd(-10, 12))), col: ["#EF4444", "#FACC15", "#4ADE80"][i % 3] });
+      zooParticles.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, col: "#FFF59D", kind: 1 });
+    } else if (action === "tease") {
+      zooParticles.push({ x, y, vx: 0, vy: 0, life: 0.5, max: 0.5, col: "#FFFFFF", kind: 1 });
+      const rad = Math.min(W, H) * 0.45;
+      zooAnimals.forEach(a => {
+        const dx = a.x - x, dy = a.y - y, d = Math.hypot(dx, dy) || 1;
+        if (d < rad) { a.vx = (dx / d) * 78; a.vy = (dy / d) * 44; a.right = a.vx >= 0; a.jvy = a.sp === "monkey" ? -115 : -85; a.scared = 1.5; a.wait = 0; }
+      });
+    }
+  } else if (cfg.lcd_scene === "sky") {
+    if (action === "feed") {
+      for (let i = 0; i < 5; i++) skySeeds.push({ x: Math.max(10, Math.min(W - 10, x + rnd(-16, 16))), y: Math.max(14, Math.min(H - 28, y + rnd(-10, 10))), vy: rnd(8, 16), col: i % 2 ? "#FDE047" : "#FB7185" });
+      skyParticles.push({ x, y, vx: 0, vy: 0, life: 0.45, max: 0.45, col: "#FEF08A", kind: 1 });
+    } else if (action === "tease") {
+      skyParticles.push({ x, y, vx: 0, vy: 0, life: 0.55, max: 0.55, col: "#E0F2FE", kind: 1 });
+      const rad = Math.min(W, H) * 0.48;
+      skyBirds.forEach(b => {
+        const dx = b.x - x, dy = b.y - y, d = Math.hypot(dx, dy) || 1;
+        if (d < rad) { b.vx = (dx / d) * b.spd * 2.5; b.vy = (dy / d) * b.spd * 1.9; b.right = b.vx >= 0; b.scared = 1.5; }
+      });
+    }
+  }
+}
+
+canvas.addEventListener("click", ev => {
+  const r = canvas.getBoundingClientRect();
+  let x = (ev.clientX - r.left) * canvas.width / r.width;
+  let y = (ev.clientY - r.top) * canvas.height / r.height;
+  if (Number(document.getElementById("lcdRotation").value) === 180) { x = canvas.width - x; y = canvas.height - y; }
+  let act = touchMode;
+  if (act === "feed") {
+    const list = cfg.lcd_scene === "aquarium" ? fishes : (cfg.lcd_scene === "farm" ? farmBirds : (cfg.lcd_scene === "zoo" ? zooAnimals : skyBirds));
+    if (list.some(e => Math.hypot(e.x - x, e.y - y) < 20)) act = "tease";
+  }
+  triggerSimAction(act, x, y);
+  sendDeviceAction(act, Math.round(x * 100 / canvas.width), Math.round(y * 100 / canvas.height));
+});
+
+function drawMood(x, y, scared, happy) {
+  if (scared > 0) { ctx.fillStyle = "#FFEB3B"; ctx.font = "bold 12px sans-serif"; ctx.fillText("!", x, y); }
+  else if (happy > 0) { ctx.fillStyle = "#FF4081"; ctx.font = "11px sans-serif"; ctx.fillText("♥", x - 4, y); }
+}
+
+let lastFrameTs = performance.now();
+function stepAndDraw(now) {
+  const dt = Math.min(0.08, (now - lastFrameTs) / 1000);
+  lastFrameTs = now;
+  simTime += dt;
+  syncSimEntities();
+  const W = canvas.width, H = canvas.height, sc = Math.min(W, H) / 240;
+
+  if (cfg.lcd_scene === "none") {
+    ctx.fillStyle = "#090d16"; ctx.fillRect(0, 0, W, H);
+    ctx.fillStyle = "#64748b"; ctx.font = "14px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText("Màn hình chờ đang TẮT (none)", W / 2, H / 2);
+  } else if (cfg.lcd_scene === "aquarium") {
+    const pal = AQ_WP[cfg.aq_wallpaper] || AQ_WP.tropical_reef;
+    const surfY = Math.max(12, H / 15), sandY = H - Math.max(20, H / 7);
+    const wg = ctx.createLinearGradient(0, 0, 0, sandY); wg.addColorStop(0, pal.top); wg.addColorStop(1, pal.bot);
+    ctx.fillStyle = wg; ctx.fillRect(0, 0, W, sandY);
+    const sg = ctx.createLinearGradient(0, sandY, 0, H); sg.addColorStop(0, pal.sandT); sg.addColorStop(1, pal.sandB);
+    ctx.fillStyle = sg; ctx.fillRect(0, sandY, W, H - sandY);
+    ctx.strokeStyle = pal.surf; ctx.lineWidth = 2; ctx.beginPath();
+    for (let x = 0; x <= W; x += 4) { const wy = surfY + Math.sin(x * 0.06 + simTime * 2.4) * 2; x === 0 ? ctx.moveTo(x, wy) : ctx.lineTo(x, wy); }
+    ctx.stroke();
+    if (cfg.aq_light_rays) {
+      for (let r = 0; r < 3; r++) {
+        const bx = W * (0.22 + r * 0.28) + Math.sin(simTime * 0.6 + r) * 14;
+        const grad = ctx.createLinearGradient(bx, surfY, bx + 40, sandY);
+        grad.addColorStop(0, "rgba(255,255,255,0.16)"); grad.addColorStop(1, "rgba(255,255,255,0)");
+        ctx.fillStyle = grad; ctx.beginPath(); ctx.moveTo(bx - 6, surfY); ctx.lineTo(bx + 10, surfY);
+        ctx.lineTo(bx + 52, sandY * 0.82); ctx.lineTo(bx + 14, sandY * 0.82); ctx.closePath(); ctx.fill();
+      }
+    }
+    seaweeds.forEach(sw => {
+      for (let b = 0; b < sw.blades; b++) {
+        const bx = sw.x + (b - 1) * 5 * sc, bh = sw.h * (b === 1 ? 1 : 0.76) * sc;
+        ctx.strokeStyle = b === 1 ? sw.c2 : sw.c1; ctx.lineWidth = 3 * sc; ctx.lineCap = "round"; ctx.beginPath(); ctx.moveTo(bx, sandY + 2);
+        for (let s = 1; s <= 7; s++) { const t = s / 7; ctx.lineTo(bx + Math.sin(simTime * 2.1 + sw.phase + b + t * 2.6) * 6.5 * t * sc, sandY + 2 - bh * t); }
+        ctx.stroke();
+      }
+    });
+    aqFood.forEach(p => { p.y += p.vy * dt; if (p.y >= sandY - 3) { p.y = sandY - 3; p.vy = 0; } ctx.fillStyle = p.col; ctx.beginPath(); ctx.arc(p.x, p.y, 2.5 * sc, 0, 7); ctx.fill(); });
+    if (cfg.aq_bubbles && Math.random() < dt * 1.8) bubbles.push({ x: (Math.random() > 0.5 ? W * 0.18 : W * 0.82) + rnd(-6, 6), y: sandY - 4, vy: rnd(22, 40), r: rnd(1.5, 3), ph: rnd(0, 6) });
+    const spMul = cfg.aq_fish_speed / 100;
+    const styles = { clownfish: ["#FF6B2B", "#FFFFFF", "#FF9F43"], blue_tang: ["#1E88E5", "#FFEB3B", "#1565C0"], goldfish: ["#FFB300", "#FFF3E0", "#FF6F00"], neon: ["#00BFA5", "#FF4081", "#80CBC4"], koi: ["#FFFFFF", "#EF5350", "#FFAB91"], angelfish: ["#CE93D8", "#311B92", "#AB47BC"], puffer: ["#E0B040", "#FFF8E1", "#B8860B"], shark: ["#607D8B", "#ECEFF1", "#455A64"] };
+    fishes.forEach(f => {
+      f.phase += dt * (f.scared > 0 ? 14 : 6);
+      if (f.scared > 0) f.scared = Math.max(0, f.scared - dt);
+      if (f.happy > 0) f.happy = Math.max(0, f.happy - dt);
+      let tf = -1, best = 1e9;
+      if (f.scared <= 0) aqFood.forEach((p, i) => { const d2 = (p.x - f.x) ** 2 + (p.y - f.y) ** 2; if (d2 < best) { best = d2; tf = i; } });
+      if (tf >= 0) {
+        const d = Math.sqrt(best);
+        if (d < 11 * f.scale) { aqFood.splice(tf, 1); f.happy = 1; }
+        else { const cs = f.spd * spMul * 1.85; f.vx += ((aqFood[tf].x - f.x) / d * cs - f.vx) * Math.min(1, dt * 6); f.vy += ((aqFood[tf].y - f.y) / d * cs - f.vy) * Math.min(1, dt * 6); }
+      } else if (f.scared <= 0) {
+        f.vx += ((f.right ? 1 : -1) * f.spd * spMul - f.vx) * Math.min(1, dt * 2.5);
+        f.vy += (Math.sin(simTime * 1.1 + f.phase * 0.3) * 8 - f.vy) * Math.min(1, dt * 2.5);
+      } else { f.vx *= 1 - dt * 1.1; f.vy *= 1 - dt * 1.3; }
+      f.x += f.vx * dt; f.y += f.vy * dt;
+      if (f.x < 18) { f.x = 18; f.vx = Math.abs(f.vx); f.right = true; }
+      if (f.x > W - 18) { f.x = W - 18; f.vx = -Math.abs(f.vx); f.right = false; }
+      if (Math.abs(f.vx) > 4) f.right = f.vx >= 0;
+      f.y = Math.max(surfY + 14, Math.min(sandY - 16, f.y));
+      f.bcd -= dt; if (cfg.aq_bubbles && f.bcd <= 0) { f.bcd = rnd(1.4, 3.8); bubbles.push({ x: f.x + (f.right ? 11 : -11) * f.scale * sc, y: f.y - 1, vy: rnd(22, 42), r: rnd(1.5, 2.8), ph: rnd(0, 6) }); }
+      const [cBody, cAcc, cFin] = styles[f.sp] || styles.clownfish;
+      const dir = f.right ? 1 : -1, wag = Math.sin(f.phase) * 3 * f.scale * sc;
+      let rx = 12 * f.scale * sc, ry = 7 * f.scale * sc;
+      if (f.sp === "shark") { rx = 16 * f.scale * sc; ry = 6 * f.scale * sc; }
+      if (f.sp === "angelfish") { rx = 8 * f.scale * sc; ry = 10 * f.scale * sc; }
+      if (f.sp === "puffer") { const pf = f.scared > 0 ? 1.42 : 1; rx = 9 * f.scale * sc * pf; ry = 8 * f.scale * sc * pf; }
+      ctx.fillStyle = cFin; ctx.beginPath(); ctx.moveTo(f.x - dir * (rx - 2), f.y); ctx.lineTo(f.x - dir * (rx + 8 * f.scale * sc), f.y - ry + wag); ctx.lineTo(f.x - dir * (rx + 8 * f.scale * sc), f.y + ry + wag); ctx.closePath(); ctx.fill();
+      if (f.sp === "shark") { ctx.beginPath(); ctx.moveTo(f.x - dir * 2, f.y - ry + 1); ctx.lineTo(f.x + dir * 3, f.y - ry + 1); ctx.lineTo(f.x - dir * 5, f.y - ry - 8 * f.scale * sc); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = cBody; ctx.beginPath(); ctx.ellipse(f.x, f.y, rx, ry, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = cAcc;
+      if (f.sp === "neon") ctx.fillRect(f.x - rx * 0.5, f.y - 1, rx, 2.5);
+      else if (f.sp === "koi") { ctx.beginPath(); ctx.arc(f.x - dir * 3, f.y - 2, ry * 0.45, 0, 7); ctx.fill(); }
+      else ctx.fillRect(f.x - rx * 0.15, f.y - ry * 0.8, rx * 0.28, ry * 1.6);
+      ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f.x + dir * rx * 0.5, f.y - ry * 0.2, 2.2 * f.scale * sc, 0, 7); ctx.fill();
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(f.x + dir * (rx * 0.5 + 1), f.y - ry * 0.2, 1.1 * f.scale * sc, 0, 7); ctx.fill();
+      drawMood(f.x, f.y - ry - 4, f.scared, f.happy);
+    });
+    if (cfg.aq_bubbles) { bubbles = bubbles.filter(b => b.y > surfY + 2); bubbles.forEach(b => { b.y -= b.vy * dt; b.x += Math.sin(simTime * 4 + b.ph) * 9 * dt; ctx.strokeStyle = "rgba(224,247,250,0.8)"; ctx.beginPath(); ctx.arc(b.x, b.y, b.r * sc, 0, 7); ctx.stroke(); }); }
+    ripples = ripples.filter(r => r.r < r.maxR); ripples.forEach(r => { r.r += 52 * dt; ctx.strokeStyle = r.col; ctx.globalAlpha = Math.max(0, 1 - r.r / r.maxR); ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+  } else if (cfg.lcd_scene === "farm") {
+    const pal = FARM_WP[cfg.farm_wallpaper] || FARM_WP.sunny_meadow;
+    const horY = H * 0.4, pcx = W * 0.77, pcy = H * 0.74, prx = W * 0.19, pry = H * 0.13;
+    const sg = ctx.createLinearGradient(0, 0, 0, horY); sg.addColorStop(0, pal.skyT); sg.addColorStop(1, pal.skyB); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, horY);
+    const gg = ctx.createLinearGradient(0, horY, 0, H); gg.addColorStop(0, pal.gT); gg.addColorStop(1, pal.gB); ctx.fillStyle = gg; ctx.fillRect(0, horY, W, H - horY);
+    ctx.fillStyle = pal.sun; ctx.beginPath(); ctx.arc(W * 0.82, horY * 0.34, 13 * sc, 0, 7); ctx.fill();
+    const bx = W * 0.08, bw = 46 * sc, bh = 30 * sc, by = horY - bh + 5;
+    ctx.fillStyle = pal.barn; ctx.fillRect(bx, by, bw, bh);
+    ctx.fillStyle = pal.roof; ctx.beginPath(); ctx.moveTo(bx - 4, by); ctx.lineTo(bx + bw + 4, by); ctx.lineTo(bx + bw / 2, by - 16 * sc); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = "#BC8A5F"; ctx.fillRect(0, horY + 1, W, 2); ctx.fillRect(0, horY + 6, W, 2);
+    if (cfg.farm_show_pond) { ctx.fillStyle = pal.pO; ctx.beginPath(); ctx.ellipse(pcx, pcy, prx, pry, 0, 0, 7); ctx.fill(); ctx.fillStyle = pal.pI; ctx.beginPath(); ctx.ellipse(pcx - 3, pcy - 1, prx - 6, pry - 4, 0, 0, 7); ctx.fill(); }
+    grains.forEach(g => { ctx.fillStyle = g.col; ctx.beginPath(); ctx.arc(g.x, g.y, 2 * sc, 0, 7); ctx.fill(); });
+    const spMul = cfg.farm_speed / 100;
+    farmBirds.forEach(b => {
+      if (b.scared > 0) b.scared = Math.max(0, b.scared - dt);
+      if (b.happy > 0) b.happy = Math.max(0, b.happy - dt);
+      if (b.peck > 0) b.peck = Math.max(0, b.peck - dt);
+      if (b.jy < 0 || b.jvy < 0) { b.jy += b.jvy * dt; b.jvy += 320 * dt; if (b.jy >= 0) { b.jy = 0; b.jvy = 0; } }
+      let tg = -1, best = 1e9;
+      if (b.scared <= 0) grains.forEach((g, i) => { const d2 = (g.x - b.x) ** 2 + (g.y - b.y) ** 2; if (d2 < best) { best = d2; tg = i; } });
+      if (b.scared > 0) { b.x += b.vx * dt; b.y += b.vy * dt; b.vx *= 1 - dt * 1.4; b.vy *= 1 - dt * 1.4; }
+      else if (tg >= 0) {
+        const d = Math.sqrt(best);
+        if (d < 10) { grains.splice(tg, 1); b.peck = 0.45; b.happy = 0.9; }
+        else { b.vx = (grains[tg].x - b.x) / d * 34 * spMul; b.vy = (grains[tg].y - b.y) / d * 34 * spMul; b.right = b.vx >= 0; b.x += b.vx * dt; b.y += b.vy * dt; }
+      } else if (b.wait > 0) { b.wait -= dt; if (b.wait <= 0) { b.tx = rnd(18, W - 18); b.ty = rnd(horY + 18, H - 20); } }
+      else {
+        const d = Math.hypot(b.tx - b.x, b.ty - b.y);
+        if (d < 6) { b.wait = rnd(0.8, 2.4); b.peck = rnd(0.35, 0.8); }
+        else { b.vx = (b.tx - b.x) / d * 22 * spMul; b.vy = (b.ty - b.y) / d * 22 * spMul; b.right = b.vx >= 0; b.x += b.vx * dt; b.y += b.vy * dt; }
+      }
+      b.x = Math.max(14, Math.min(W - 14, b.x)); b.y = Math.max(horY + 16, Math.min(H - 16, b.y));
+      const dir = b.right ? 1 : -1, by2 = b.y + b.jy, s = b.scale * sc, peckDy = b.peck > 0 ? Math.abs(Math.sin(simTime * 18)) * 4 * s : 0;
+      const bodyC = b.sp === "chick" ? "#FFEE58" : b.sp === "rooster" ? "#D84315" : b.sp === "turkey" ? "#6D4C41" : b.sp === "mallard" ? "#8D6E63" : (b.sp === "duck" || b.sp === "goose" ? "#FFFFFF" : ["#FFF8E1", "#E6A15C", "#FFE082"][b.variant]);
+      if (b.sp === "turkey") { ctx.fillStyle = "#5D4037"; ctx.beginPath(); ctx.arc(b.x - dir * 8 * s, by2 - 6 * s, 8 * s, 0, 7); ctx.fill(); }
+      if (b.sp === "rooster") { ctx.fillStyle = "#1B5E20"; ctx.beginPath(); ctx.moveTo(b.x - dir * 6 * s, by2 - 3 * s); ctx.lineTo(b.x - dir * 15 * s, by2 - 13 * s); ctx.lineTo(b.x - dir * 10 * s, by2); ctx.closePath(); ctx.fill(); }
+      ctx.fillStyle = bodyC; ctx.beginPath(); ctx.ellipse(b.x, by2 - 3 * s, 8.5 * s, 5.5 * s, 0, 0, 7); ctx.fill();
+      const hx = b.x + dir * (b.sp === "goose" ? 8 : 6.5) * s, hy = by2 - (b.sp === "goose" ? 13 : 9) * s + peckDy;
+      ctx.fillStyle = b.sp === "mallard" ? "#2E7D32" : (b.sp === "turkey" ? "#90A4AE" : bodyC);
+      ctx.beginPath(); ctx.arc(hx, hy, 4.2 * s, 0, 7); ctx.fill();
+      if (b.sp === "chicken" || b.sp === "rooster") { ctx.fillStyle = "#E53935"; ctx.beginPath(); ctx.arc(hx, hy - 4 * s, (b.sp === "rooster" ? 3.2 : 2.2) * s, 0, 7); ctx.fill(); }
+      ctx.fillStyle = "#FF9800"; ctx.fillRect(b.right ? hx + 2 * s : hx - 8 * s, hy, 6 * s, 2.5 * s);
+      drawMood(b.x, by2 - 17 * s, b.scared, b.happy);
+    });
+    farmParticles = farmParticles.filter(p => p.life > 0);
+    farmParticles.forEach(p => { p.life -= dt; ctx.strokeStyle = p.col; ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.beginPath(); ctx.arc(p.x, p.y, (1 - p.life / p.max) * 24 + 4, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+  } else if (cfg.lcd_scene === "zoo") {
+    const pal = ZOO_WP[cfg.zoo_wallpaper] || ZOO_WP.safari_savanna;
+    const horY = H * 0.38;
+    const sg = ctx.createLinearGradient(0, 0, 0, horY); sg.addColorStop(0, pal.skyT); sg.addColorStop(1, pal.skyB); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, horY);
+    const gg = ctx.createLinearGradient(0, horY, 0, H); gg.addColorStop(0, pal.gT); gg.addColorStop(1, pal.gB); ctx.fillStyle = gg; ctx.fillRect(0, horY, W, H - horY);
+    ctx.fillStyle = pal.sun; ctx.beginPath(); ctx.arc(W * 0.8, horY * 0.32, 13 * sc, 0, 7); ctx.fill();
+    if (cfg.zoo_show_trees) {
+      ctx.fillStyle = pal.trunk; ctx.fillRect(W * 0.13, horY - 30 * sc, 5 * sc, 34 * sc);
+      ctx.fillStyle = pal.leaf; ctx.beginPath(); ctx.ellipse(W * 0.14, horY - 32 * sc, 22 * sc, 8 * sc, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = pal.pool; ctx.beginPath(); ctx.ellipse(W * 0.78, H * 0.78, 28 * sc, 12 * sc, 0, 0, 7); ctx.fill();
+    }
+    ctx.fillStyle = pal.trunk; ctx.fillRect(0, horY + 2, W, 2);
+    zooTreats.forEach(t => { ctx.fillStyle = t.col; ctx.beginPath(); ctx.arc(t.x, t.y, 2.8 * sc, 0, 7); ctx.fill(); });
+    const spMul = cfg.zoo_speed / 100;
+    zooAnimals.forEach(a => {
+      if (a.scared > 0) a.scared = Math.max(0, a.scared - dt);
+      if (a.happy > 0) a.happy = Math.max(0, a.happy - dt);
+      if (a.jy < 0 || a.jvy < 0) { a.jy += a.jvy * dt; a.jvy += 320 * dt; if (a.jy >= 0) { a.jy = 0; a.jvy = 0; } }
+      let tt = -1, best = 1e9;
+      if (a.scared <= 0) zooTreats.forEach((t, i) => { const d2 = (t.x - a.x) ** 2 + (t.y - a.y) ** 2; if (d2 < best) { best = d2; tt = i; } });
+      if (a.scared > 0) { a.x += a.vx * dt; a.y += a.vy * dt; a.vx *= 1 - dt * 1.4; a.vy *= 1 - dt * 1.4; }
+      else if (tt >= 0) {
+        const d = Math.sqrt(best);
+        if (d < 13) { zooTreats.splice(tt, 1); a.happy = 1; }
+        else { a.vx = (zooTreats[tt].x - a.x) / d * 38 * spMul; a.vy = (zooTreats[tt].y - a.y) / d * 38 * spMul; a.right = a.vx >= 0; a.x += a.vx * dt; a.y += a.vy * dt; }
+      } else if (a.wait > 0) { a.wait -= dt; if (a.wait <= 0) { a.tx = rnd(24, W - 24); a.ty = rnd(horY + 22, H - 22); } }
+      else {
+        const d = Math.hypot(a.tx - a.x, a.ty - a.y);
+        if (d < 7) a.wait = rnd(0.9, 2.4);
+        else { a.vx = (a.tx - a.x) / d * 22 * spMul; a.vy = (a.ty - a.y) / d * 22 * spMul; a.right = a.vx >= 0; a.x += a.vx * dt; a.y += a.vy * dt; }
+      }
+      a.x = Math.max(18, Math.min(W - 18, a.x)); a.y = Math.max(horY + 20, Math.min(H - 18, a.y));
+      const dir = a.right ? 1 : -1, ay = a.y + a.jy, s = a.scale * sc;
+      const bodyCol = { lion: "#F59E0B", tiger: "#EA580C", elephant: "#78909C", giraffe: "#FBBF24", panda: "#F8FAFC", monkey: "#92400E", zebra: "#F8FAFC" }[a.sp] || "#F59E0B";
+      ctx.fillStyle = bodyCol; ctx.beginPath(); ctx.ellipse(a.x, ay - 4 * s, 10 * s, 6.5 * s, 0, 0, 7); ctx.fill();
+      if (a.sp === "tiger" || a.sp === "zebra") { ctx.fillStyle = "#1E293B"; for (let k = -4; k <= 4; k += 4) ctx.fillRect(a.x + k, ay - 9 * s, 1.5, 7 * s); }
+      const hx = a.x + dir * 8 * s, hy = ay - (a.sp === "giraffe" ? 20 : 9) * s;
+      if (a.sp === "giraffe") { ctx.strokeStyle = bodyCol; ctx.lineWidth = 4 * s; ctx.beginPath(); ctx.moveTo(a.x + dir * 5 * s, ay - 6 * s); ctx.lineTo(hx, hy); ctx.stroke(); }
+      if (a.sp === "lion") { ctx.fillStyle = "#92400E"; ctx.beginPath(); ctx.arc(hx, hy, 7 * s, 0, 7); ctx.fill(); }
+      ctx.fillStyle = bodyCol; ctx.beginPath(); ctx.arc(hx + dir, hy, 4.8 * s, 0, 7); ctx.fill();
+      if (a.sp === "elephant") { ctx.strokeStyle = bodyCol; ctx.lineWidth = 3 * s; ctx.beginPath(); ctx.moveTo(hx + dir * 4 * s, hy + 1); ctx.lineTo(hx + dir * 9 * s, hy + (a.happy > 0 ? -6 : 5)); ctx.stroke(); }
+      if (a.sp === "panda") { ctx.fillStyle = "#1E293B"; ctx.beginPath(); ctx.arc(hx - 3, hy - 4, 2.2 * s, 0, 7); ctx.arc(hx + 3, hy - 4, 2.2 * s, 0, 7); ctx.fill(); }
+      ctx.fillStyle = "#111"; ctx.beginPath(); ctx.arc(hx + dir * 3, hy - 1, 1.2, 0, 7); ctx.fill();
+      drawMood(a.x, ay - (a.sp === "giraffe" ? 27 : 18) * s, a.scared, a.happy);
+    });
+    zooParticles = zooParticles.filter(p => p.life > 0);
+    zooParticles.forEach(p => { p.life -= dt; ctx.strokeStyle = p.col; ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.beginPath(); ctx.arc(p.x, p.y, (1 - p.life / p.max) * 24 + 4, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+  } else if (cfg.lcd_scene === "sky") {
+    const pal = SKY_WP[cfg.sky_wallpaper] || SKY_WP.blue_sky;
+    const sg = ctx.createLinearGradient(0, 0, 0, H); sg.addColorStop(0, pal.skyT); sg.addColorStop(1, pal.skyB); ctx.fillStyle = sg; ctx.fillRect(0, 0, W, H);
+    if (pal.aurora) {
+      ctx.fillStyle = "rgba(45,212,191,0.22)";
+      ctx.beginPath(); ctx.moveTo(0, H * 0.25);
+      for (let x = 0; x <= W; x += 8) ctx.lineTo(x, H * 0.25 + Math.sin(x * 0.03 + simTime * 1.1) * 16);
+      ctx.lineTo(W, H * 0.36); ctx.lineTo(0, H * 0.36); ctx.closePath(); ctx.fill();
+    }
+    if (pal.rainbow) {
+      ["#EF4444", "#F97316", "#FACC15", "#22C55E", "#3B82F6", "#8B5CF6"].forEach((c, idx) => {
+        ctx.strokeStyle = c; ctx.globalAlpha = 0.28; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(W / 2, H * 0.88, Math.min(W, H) * 0.62 - idx * 3, Math.PI, 0); ctx.stroke(); ctx.globalAlpha = 1;
+      });
+    }
+    ctx.fillStyle = pal.sun; ctx.beginPath(); ctx.arc(W * 0.82, H * 0.18, 14 * sc, 0, 7); ctx.fill();
+    if (cfg.sky_show_clouds) {
+      ctx.fillStyle = pal.cloud; ctx.globalAlpha = pal.night ? 0.35 : 0.78;
+      for (let c = 0; c < 3; c++) {
+        const cx = ((simTime * (7 + c * 3) + c * W * 0.42) % (W + 70)) - 35, cy = H * (0.2 + c * 0.19);
+        ctx.beginPath(); ctx.arc(cx, cy, 11 * sc, 0, 7); ctx.arc(cx + 11 * sc, cy - 3, 13 * sc, 0, 7); ctx.arc(cx + 23 * sc, cy, 10 * sc, 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    ctx.fillStyle = pal.hill; ctx.beginPath(); ctx.ellipse(W * 0.3, H + 4, W * 0.45, 24 * sc, 0, 0, 7); ctx.ellipse(W * 0.75, H + 4, W * 0.45, 26 * sc, 0, 0, 7); ctx.fill();
+    skySeeds.forEach(s => { s.y += s.vy * dt; ctx.fillStyle = s.col; ctx.beginPath(); ctx.arc(s.x, s.y, 2.5 * sc, 0, 7); ctx.fill(); });
+    skySeeds = skySeeds.filter(s => s.y < H - 20);
+    const spMul = cfg.sky_speed / 100;
+    skyBirds.forEach(b => {
+      b.phase += dt * (b.scared > 0 ? 18 : 10);
+      if (b.scared > 0) b.scared = Math.max(0, b.scared - dt);
+      if (b.happy > 0) b.happy = Math.max(0, b.happy - dt);
+      let ts = -1, best = 1e9;
+      if (b.scared <= 0) skySeeds.forEach((s, i) => { const d2 = (s.x - b.x) ** 2 + (s.y - b.y) ** 2; if (d2 < best) { best = d2; ts = i; } });
+      if (ts >= 0) {
+        const d = Math.sqrt(best);
+        if (d < 12) { skySeeds.splice(ts, 1); b.happy = 1; }
+        else { const cs = b.spd * spMul * 1.85; b.vx += ((skySeeds[ts].x - b.x) / d * cs - b.vx) * Math.min(1, dt * 6); b.vy += ((skySeeds[ts].y - b.y) / d * cs - b.vy) * Math.min(1, dt * 6); }
+      } else if (b.scared <= 0) {
+        b.vx += ((b.right ? 1 : -1) * b.spd * spMul - b.vx) * Math.min(1, dt * 2.5);
+        b.vy += (Math.sin(simTime * 1.5 + b.phase * 0.2) * 12 - b.vy) * Math.min(1, dt * 2.5);
+      } else { b.vx *= 1 - dt * 1.1; b.vy *= 1 - dt * 1.2; }
+      b.x += b.vx * dt; b.y += b.vy * dt;
+      if (b.x < 18) { b.x = 18; b.vx = Math.abs(b.vx); b.right = true; }
+      if (b.x > W - 18) { b.x = W - 18; b.vx = -Math.abs(b.vx); b.right = false; }
+      if (Math.abs(b.vx) > 4) b.right = b.vx >= 0;
+      b.y = Math.max(20, Math.min(H - 34, b.y));
+      const dir = b.right ? 1 : -1, s = b.scale * sc, flap = Math.sin(b.phase) * 9 * s;
+      const palB = { eagle: ["#6D4C41", "#4E342E", "#FFFFFF"], parrot: ["#EF4444", "#22C55E", "#EF4444"], swallow: ["#1E3A8A", "#172554", "#1E3A8A"], dove: ["#F8FAFC", "#E2E8F0", "#FFFFFF"], owl: ["#8D6E63", "#5D4037", "#A1887F"], flamingo: ["#F472B6", "#EC4899", "#F9A8D4"] }[b.sp] || ["#6D4C41", "#4E342E", "#FFFFFF"];
+      ctx.fillStyle = palB[0]; ctx.beginPath(); ctx.ellipse(b.x, b.y, 8 * s, 4.2 * s, 0, 0, 7); ctx.fill();
+      ctx.fillStyle = palB[2]; ctx.beginPath(); ctx.arc(b.x + dir * (b.sp === "flamingo" ? 12 : 7) * s, b.y - 2 * s, 3.8 * s, 0, 7); ctx.fill();
+      ctx.fillStyle = palB[1]; ctx.beginPath(); ctx.moveTo(b.x - dir * 3, b.y); ctx.lineTo(b.x + dir * 3, b.y); ctx.lineTo(b.x - dir * 4 * s, b.y + flap); ctx.closePath(); ctx.fill();
+      drawMood(b.x, b.y - 12 * s, b.scared, b.happy);
+    });
+    skyParticles = skyParticles.filter(p => p.life > 0);
+    skyParticles.forEach(p => { p.life -= dt; ctx.strokeStyle = p.col; ctx.globalAlpha = Math.max(0, p.life / p.max); ctx.beginPath(); ctx.arc(p.x, p.y, (1 - p.life / p.max) * 28 + 4, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; });
+  }
+
+  if (cfg.show_clock) {
+    const t = new Date().toTimeString().slice(0, 5);
+    ctx.fillStyle = "rgba(11,21,36,0.6)"; ctx.fillRect(8, 6, 48, 20);
+    ctx.fillStyle = "#fff"; ctx.font = "12px monospace"; ctx.textAlign = "left"; ctx.fillText(t, 14, 20);
+  }
+  if (cfg.show_hud && cfg.lcd_scene !== "none") {
+    const addTxt = { aquarium: "+Ca", farm: "+Gia cam", zoo: "+Thu", sky: "+Chim" }[cfg.lcd_scene] || "+";
+    ctx.fillStyle = "rgba(11,21,36,0.6)"; ctx.fillRect(W / 2 - 95, H - 28, 190, 22);
+    ctx.fillStyle = "#fff"; ctx.font = "11px sans-serif"; ctx.textAlign = "center";
+    ctx.fillText(`[Cho an]  [Choc]  [${addTxt}]`, W / 2, H - 13);
+  }
+  requestAnimationFrame(stepAndDraw);
+}
+
+// ================= SPECIES PALETTE & ROSTER UI =================
+function buildSpeciesUI(sceneId, paletteId, rosterId, countId) {
+  const cat = CATALOG[sceneId];
+  const paletteEl = document.getElementById(paletteId);
+  const rosterEl = document.getElementById(rosterId);
+  const list = cfg[cat.rosterKey] || [];
+  document.getElementById(countId).textContent = list.length;
+
+  if (!paletteEl.dataset.built) {
+    paletteEl.dataset.built = "1";
+    cat.species.forEach(sp => {
+      const btn = document.createElement("button");
+      btn.className = "sp-add-btn";
+      btn.innerHTML = `<span class="sp-dot" style="background:${sp.color}"></span>+ ${sp.name}`;
+      btn.addEventListener("click", () => {
+        addSpeciesToRoster(sceneId, sp.id);
+        pushConfigIfConnected();
+      });
+      paletteEl.appendChild(btn);
+    });
+  }
+
+  rosterEl.innerHTML = "";
+  list.forEach((spId, idx) => {
+    const meta = cat.species.find(s => s.id === spId) || { name: spId, color: "#94a3b8" };
+    const chip = document.createElement("button");
+    chip.className = "roster-chip";
+    chip.title = "Bấm để xóa khỏi màn hình";
+    chip.innerHTML = `<span class="sp-dot" style="background:${meta.color}"></span><span>${meta.name}</span><span class="rm">×</span>`;
+    chip.addEventListener("click", () => {
+      removeSpeciesAt(sceneId, idx);
+      pushConfigIfConnected();
+    });
+    rosterEl.appendChild(chip);
+  });
+}
+
+function updateSimSpeciesDropdown() {
+  const sel = document.getElementById("simSpeciesSelect");
+  const cat = CATALOG[cfg.lcd_scene];
+  const prev = sel.value;
+  sel.innerHTML = "";
+  if (!cat) {
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  cat.species.forEach(sp => {
+    const opt = document.createElement("option");
+    opt.value = sp.id;
+    opt.textContent = sp.name;
+    sel.appendChild(opt);
+  });
+  if (cat.species.some(s => s.id === prev)) sel.value = prev;
+}
+
+function updateUiValues() {
+  ["enabled", "show_clock", "show_hud", "touch_to_wake", "aq_bubbles", "aq_light_rays",
+   "farm_show_pond", "zoo_show_trees", "sky_show_clouds"].forEach(k => {
+    document.getElementById(k).checked = !!cfg[k];
+  });
+  ["idle_timeout_sec", "fps", "aq_fish_speed", "aq_seaweed_count", "farm_speed", "zoo_speed", "sky_speed"].forEach(k => {
+    document.getElementById(k).value = cfg[k];
+  });
+  document.getElementById("farm_weather").value = cfg.farm_weather;
+  document.getElementById("zoo_weather").value = cfg.zoo_weather;
+  document.getElementById("sky_weather").value = cfg.sky_weather;
+
+  document.getElementById("val_idle_timeout_sec").textContent = cfg.idle_timeout_sec + "s";
+  document.getElementById("val_fps").textContent = cfg.fps;
+  document.getElementById("val_aq_fish_speed").textContent = cfg.aq_fish_speed + "%";
+  document.getElementById("val_aq_seaweed_count").textContent = cfg.aq_seaweed_count;
+  document.getElementById("val_farm_speed").textContent = cfg.farm_speed + "%";
+  document.getElementById("val_zoo_speed").textContent = cfg.zoo_speed + "%";
+  document.getElementById("val_sky_speed").textContent = cfg.sky_speed + "%";
+
+  document.querySelectorAll(".scene-btn").forEach(b => b.classList.toggle("active", b.dataset.scene === cfg.lcd_scene));
+  document.querySelectorAll("#aqWallpapers .wp-btn").forEach(b => b.classList.toggle("active", b.dataset.wp === cfg.aq_wallpaper));
+  document.querySelectorAll("#farmWallpapers .wp-btn").forEach(b => b.classList.toggle("active", b.dataset.wp === cfg.farm_wallpaper));
+  document.querySelectorAll("#zooWallpapers .wp-btn").forEach(b => b.classList.toggle("active", b.dataset.wp === cfg.zoo_wallpaper));
+  document.querySelectorAll("#skyWallpapers .wp-btn").forEach(b => b.classList.toggle("active", b.dataset.wp === cfg.sky_wallpaper));
+
+  document.getElementById("aquariumSettings").classList.toggle("hidden", cfg.lcd_scene !== "aquarium");
+  document.getElementById("farmSettings").classList.toggle("hidden", cfg.lcd_scene !== "farm");
+  document.getElementById("zooSettings").classList.toggle("hidden", cfg.lcd_scene !== "zoo");
+  document.getElementById("skySettings").classList.toggle("hidden", cfg.lcd_scene !== "sky");
+
+  buildSpeciesUI("aquarium", "aqPalette", "aqRoster", "aqRosterCount");
+  buildSpeciesUI("farm", "farmPalette", "farmRoster", "farmRosterCount");
+  buildSpeciesUI("zoo", "zooPalette", "zooRoster", "zooRosterCount");
+  buildSpeciesUI("sky", "skyPalette", "skyRoster", "skyRosterCount");
+  updateSimSpeciesDropdown();
+
+  document.getElementById("jsonOutput").textContent = JSON.stringify(cfg, null, 2);
+  try { localStorage.setItem("diyfor_screensaver_cfg_v2", JSON.stringify(cfg)); } catch {}
+}
+
+document.querySelectorAll(".scene-btn").forEach(b => b.addEventListener("click", () => {
+  cfg.lcd_scene = b.dataset.scene;
+  updateUiValues();
+  pushConfigIfConnected();
+}));
+[["#aqWallpapers", "aq_wallpaper"], ["#farmWallpapers", "farm_wallpaper"],
+ ["#zooWallpapers", "zoo_wallpaper"], ["#skyWallpapers", "sky_wallpaper"]].forEach(([sel, key]) => {
+  document.querySelectorAll(`${sel} .wp-btn`).forEach(b => b.addEventListener("click", () => {
+    cfg[key] = b.dataset.wp;
+    updateUiValues();
+    pushConfigIfConnected();
+  }));
+});
+
+["enabled", "show_clock", "show_hud", "touch_to_wake", "aq_bubbles", "aq_light_rays",
+ "farm_show_pond", "zoo_show_trees", "sky_show_clouds"].forEach(k => {
+  document.getElementById(k).addEventListener("change", e => {
+    cfg[k] = e.target.checked;
+    updateUiValues();
+    pushConfigIfConnected();
+  });
+});
+["idle_timeout_sec", "fps", "aq_fish_speed", "aq_seaweed_count", "farm_speed", "zoo_speed", "sky_speed"].forEach(k => {
+  document.getElementById(k).addEventListener("input", e => { cfg[k] = parseInt(e.target.value, 10); updateUiValues(); });
+  document.getElementById(k).addEventListener("change", () => pushConfigIfConnected());
+});
+["farm_weather", "zoo_weather", "sky_weather"].forEach(k => {
+  document.getElementById(k).addEventListener("change", e => { cfg[k] = e.target.value; updateUiValues(); pushConfigIfConnected(); });
+});
+
+document.getElementById("resSelect").addEventListener("change", updateOrientationPreview);
+document.getElementById("lcdRotation").addEventListener("change", () => {
+  updateOrientationPreview();
+  document.getElementById("orientationStatus").textContent = "Bản xem trước đã đổi hướng. Nhấn “Lưu cấu hình xuống ESP32” để áp dụng và lưu.";
+});
+
+document.getElementById("tabLcd").addEventListener("click", () => {
+  document.getElementById("tabLcd").classList.add("active"); document.getElementById("tabOled").classList.remove("active");
+  document.getElementById("lcdPanel").classList.remove("hidden"); document.getElementById("oledPanel").classList.add("hidden");
+});
+document.getElementById("tabOled").addEventListener("click", () => {
+  document.getElementById("tabOled").classList.add("active"); document.getElementById("tabLcd").classList.remove("active");
+  document.getElementById("oledPanel").classList.remove("hidden"); document.getElementById("lcdPanel").classList.add("hidden");
+});
+
+document.getElementById("simFeed").addEventListener("click", () => {
+  touchMode = "feed"; document.getElementById("simFeed").classList.add("active"); document.getElementById("simTease").classList.remove("active");
+  triggerSimAction("feed"); sendDeviceAction("feed", 50, 45);
+});
+document.getElementById("simTease").addEventListener("click", () => {
+  touchMode = "tease"; document.getElementById("simTease").classList.add("active"); document.getElementById("simFeed").classList.remove("active");
+  triggerSimAction("tease"); sendDeviceAction("tease", 50, 50);
+});
+document.getElementById("simAdd").addEventListener("click", () => {
+  const sp = document.getElementById("simSpeciesSelect").value;
+  if (triggerSimAction("add", canvas.width / 2, canvas.height / 2, sp)) {
+    sendDeviceAction("add", 50, 50, sp);
+  }
+});
+document.getElementById("simRemove").addEventListener("click", () => {
+  triggerSimAction("remove");
+  sendDeviceAction("remove", 50, 50);
+});
+document.getElementById("simShowOnEsp").addEventListener("click", () => sendDeviceAction("show"));
+
+document.getElementById("btnReset").addEventListener("click", () => {
+  cfg = structuredClone(DEFAULTS);
+  seaweeds = []; fishes = []; farmBirds = []; zooAnimals = []; skyBirds = [];
+  updateUiValues(); pushConfigIfConnected();
+});
+document.getElementById("btnCopyJson").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(JSON.stringify(cfg, null, 2));
+  alert("Đã copy JSON cấu hình!");
+});
+document.getElementById("btnCopyMcp").addEventListener("click", async () => {
+  await navigator.clipboard.writeText(JSON.stringify({ tool: "self.screensaver.set_config", arguments: { config_json: JSON.stringify(cfg) } }, null, 2));
+  alert("Đã copy lệnh MCP self.screensaver.set_config!");
+});
+document.getElementById("btnDownloadH").addEventListener("click", () => {
+  const b = v => (v ? "true" : "false");
+  const hdr = `#pragma once
+
+// Exported from DIYfor Screensaver Studio
+#define DIYFOR_SS_DEFAULT_ENABLED ${b(cfg.enabled)}
+#define DIYFOR_SS_DEFAULT_LCD_SCENE "${cfg.lcd_scene}"
+#define DIYFOR_SS_DEFAULT_OLED_SCENE "${cfg.oled_scene}"
+#define DIYFOR_SS_DEFAULT_IDLE_TIMEOUT_SEC ${cfg.idle_timeout_sec}
+#define DIYFOR_SS_DEFAULT_FPS ${cfg.fps}
+#define DIYFOR_SS_DEFAULT_SHOW_CLOCK ${b(cfg.show_clock)}
+#define DIYFOR_SS_DEFAULT_SHOW_HUD ${b(cfg.show_hud)}
+#define DIYFOR_SS_DEFAULT_TOUCH_TO_WAKE ${b(cfg.touch_to_wake)}
+
+#define DIYFOR_SS_DEFAULT_AQ_WALLPAPER "${cfg.aq_wallpaper}"
+#define DIYFOR_SS_DEFAULT_AQ_FISH_COUNT ${cfg.aq_species.length}
+#define DIYFOR_SS_DEFAULT_AQ_FISH_SPEED ${cfg.aq_fish_speed}
+#define DIYFOR_SS_DEFAULT_AQ_SEAWEED_COUNT ${cfg.aq_seaweed_count}
+#define DIYFOR_SS_DEFAULT_AQ_BUBBLES ${b(cfg.aq_bubbles)}
+#define DIYFOR_SS_DEFAULT_AQ_LIGHT_RAYS ${b(cfg.aq_light_rays)}
+#define DIYFOR_SS_DEFAULT_AQ_SPECIES "${cfg.aq_species.join(",")}"
+
+#define DIYFOR_SS_DEFAULT_FARM_WALLPAPER "${cfg.farm_wallpaper}"
+#define DIYFOR_SS_DEFAULT_FARM_CHICKEN_COUNT ${cfg.farm_species.filter(s => !["duck","mallard","goose"].includes(s)).length}
+#define DIYFOR_SS_DEFAULT_FARM_DUCK_COUNT ${cfg.farm_species.filter(s => ["duck","mallard","goose"].includes(s)).length}
+#define DIYFOR_SS_DEFAULT_FARM_SPEED ${cfg.farm_speed}
+#define DIYFOR_SS_DEFAULT_FARM_SHOW_POND ${b(cfg.farm_show_pond)}
+#define DIYFOR_SS_DEFAULT_FARM_WEATHER "${cfg.farm_weather}"
+#define DIYFOR_SS_DEFAULT_FARM_SPECIES "${cfg.farm_species.join(",")}"
+
+#define DIYFOR_SS_DEFAULT_ZOO_WALLPAPER "${cfg.zoo_wallpaper}"
+#define DIYFOR_SS_DEFAULT_ZOO_SPEED ${cfg.zoo_speed}
+#define DIYFOR_SS_DEFAULT_ZOO_SHOW_TREES ${b(cfg.zoo_show_trees)}
+#define DIYFOR_SS_DEFAULT_ZOO_WEATHER "${cfg.zoo_weather}"
+#define DIYFOR_SS_DEFAULT_ZOO_SPECIES "${cfg.zoo_species.join(",")}"
+
+#define DIYFOR_SS_DEFAULT_SKY_WALLPAPER "${cfg.sky_wallpaper}"
+#define DIYFOR_SS_DEFAULT_SKY_SPEED ${cfg.sky_speed}
+#define DIYFOR_SS_DEFAULT_SKY_SHOW_CLOUDS ${b(cfg.sky_show_clouds)}
+#define DIYFOR_SS_DEFAULT_SKY_WEATHER "${cfg.sky_weather}"
+#define DIYFOR_SS_DEFAULT_SKY_SPECIES "${cfg.sky_species.join(",")}"
+`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([hdr], { type: "text/plain" }));
+  a.download = "screensaver_defaults.h";
+  a.click();
+});
+
+// ================= LOCAL NETWORK DEVICE CONTROL =================
+function setConnectionStatus(message, connected = false) {
+  const status = document.getElementById("connectionStatus");
+  status.textContent = message;
+  status.classList.toggle("ok", connected);
+}
+
+async function requestDeviceJson(path, options) {
+  const response = await fetch(`${deviceBaseUrl}${path}`, options);
+  let result;
+  try { result = await response.json(); }
+  catch { throw new Error(`Phản hồi không hợp lệ (HTTP ${response.status})`); }
+  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  return result;
+}
+
+async function loadConfigFromDevice() {
+  setConnectionStatus("Đang tải cấu hình...");
+  try {
+    cfg = { ...structuredClone(DEFAULTS), ...await requestDeviceJson("/api/screensaver/config", { cache: "no-store" }) };
+    deviceConnected = true;
+    seaweeds = []; syncSimEntities(); updateUiValues();
+    const rotationSelect = document.getElementById("lcdRotation");
+    try {
+      const orientation = await requestDeviceJson("/api/display/rotation", { cache: "no-store" });
+      const rotation = Number(orientation.rotation);
+      if (![0, 90, 180, 270].includes(rotation)) throw new Error("ESP32 trả về góc xoay không hợp lệ");
+      rotationSelect.value = String(rotation);
+      rotationSelect.disabled = false;
+      orientationSupported = true;
+      updateOrientationPreview();
+      document.getElementById("orientationStatus").textContent = "Đã tải hướng LCD đang dùng trên ESP32.";
+    } catch (error) {
+      orientationSupported = false;
+      rotationSelect.disabled = true;
+      document.getElementById("orientationStatus").textContent = `Không đọc được cấu hình hướng LCD: ${error.message}`;
+    }
+    setConnectionStatus("Đã kết nối qua mạng local", true);
+  } catch (error) {
+    deviceConnected = false;
+    setConnectionStatus("Không thấy ESP32; kiểm tra mDNS/IP và quyền mạng");
+  }
+}
+
+async function connectToDevice() {
+  const address = document.getElementById("deviceAddress").value.trim();
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(address) ? address : `http://${address}`);
+    deviceBaseUrl = url.origin;
+    try { localStorage.setItem("diyfor_screensaver_device", deviceBaseUrl); } catch {}
+    await loadConfigFromDevice();
+  } catch (error) {
+    deviceConnected = false;
+    setConnectionStatus(error.message || "Địa chỉ ESP32 không hợp lệ");
+  }
+}
+
+async function pushConfigIfConnected(force = false) {
+  if (!deviceConnected && !force) return false;
+  setConnectionStatus("Đang lưu cấu hình...");
+  try {
+    cfg = { ...structuredClone(DEFAULTS), ...await requestDeviceJson("/api/screensaver/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(cfg)
+    }) };
+    deviceConnected = true;
+    updateUiValues();
+    setConnectionStatus("Đã lưu qua mạng local", true);
+    return true;
+  } catch (error) {
+    setConnectionStatus("Lỗi lưu cấu hình");
+    return false;
+  }
+}
+
+async function saveDisplayRotation() {
+  const rotation = Number(document.getElementById("lcdRotation").value);
+  try {
+    const result = await requestDeviceJson("/api/display/rotation", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ rotation })
+    });
+    document.getElementById("orientationStatus").textContent = `Đã áp dụng và lưu hướng LCD ${result.rotation}° trên ESP32.`;
+    return true;
+  } catch (error) {
+    document.getElementById("orientationStatus").textContent = `Lỗi áp dụng hướng LCD: ${error.message}`;
+    setConnectionStatus("Lỗi lưu hướng LCD");
+    return false;
+  }
+}
+
+async function pushAllConfig() {
+  if (!(await pushConfigIfConnected(true))) return;
+  if (!orientationSupported) {
+    setConnectionStatus("Đã lưu screensaver; firmware không hỗ trợ đổi hướng LCD", true);
+    return;
+  }
+  if (await saveDisplayRotation()) setConnectionStatus("Đã lưu cấu hình và hướng LCD qua mạng local", true);
+}
+
+async function sendDeviceAction(action, x = 50, y = 50, species = "") {
+  if (!deviceConnected) return;
+  try {
+    const payload = { action, x, y };
+    if (species) payload.species = species;
+    await requestDeviceJson("/api/screensaver/action", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    });
+  } catch (error) {
+    setConnectionStatus("Lỗi điều khiển ESP32");
+  }
+}
+
+document.getElementById("btnConnect").addEventListener("click", connectToDevice);
+document.getElementById("btnPush").addEventListener("click", pushAllConfig);
+document.getElementById("deviceAddress").value = deviceBaseUrl;
+updateUiValues();
+updateOrientationPreview();
+syncSimEntities();
+requestAnimationFrame(stepAndDraw);
+connectToDevice();
+</script>
+</body>
+</html>

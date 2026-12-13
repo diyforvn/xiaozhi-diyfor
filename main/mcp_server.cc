@@ -67,6 +67,13 @@ bool IsMcpToolEnabled(const std::string& name) {
         return false;
 #endif
     }
+    if (has_prefix("self.screensaver.")) {
+#if defined(CONFIG_DIYFOR_SCREENSAVER_ENABLE) && CONFIG_DIYFOR_SCREENSAVER_ENABLE
+        return true;
+#else
+        return false;
+#endif
+    }
     if (name == "self.get_device_status" || has_prefix("self.audio_speaker.")) {
         return CONFIG_MCP_ENABLE_DEVICE_TOOLS;
     }

@@ -1032,6 +1032,19 @@ if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_ROBOT_BASE_ENABLE)
         "diyfor/robot_base/vl53l0x.cc"
     )
 endif()
+if(CONFIG_DIYFOR_SCREENSAVER_ENABLE)
+    list(APPEND SOURCES
+        "diyfor/screensaver/screensaver_types.cc"
+        "diyfor/screensaver/screensaver_manager.cc"
+        "diyfor/screensaver/lcd/lcd_screensaver_host.cc"
+        "diyfor/screensaver/lcd/aquarium_scene.cc"
+        "diyfor/screensaver/lcd/farm_scene.cc"
+        "diyfor/screensaver/lcd/zoo_scene.cc"
+        "diyfor/screensaver/lcd/sky_scene.cc"
+        "diyfor/screensaver/oled/oled_screensaver.cc"
+    )
+    list(APPEND INCLUDE_DIRS "diyfor/screensaver")
+endif()
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_AUTOMATION_ENABLE)
     list(APPEND SOURCES
         "diyfor/automation/automation_integration.cc"
@@ -1255,6 +1268,9 @@ endif()
 
 set(MAIN_PRIV_REQUIRES_EXTRA "")
 list(APPEND MAIN_PRIV_REQUIRES_EXTRA ${DIYFOR_PRIV_REQUIRES_EXTRA})
+if(CONFIG_DIYFOR_SCREENSAVER_ENABLE)
+    list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server espressif__mdns)
+endif()
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_ROBOT_BASE_ENABLE)
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_driver_ledc)
 endif()

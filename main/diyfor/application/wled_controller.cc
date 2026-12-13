@@ -62,15 +62,12 @@ bool WledController::CheckOnline(bool force) {
 
     // Ping thật: GET /json/info với timeout ngắn (2s)
     bool reachable = false;
-    try {
-        auto http = Board::GetInstance().GetNetwork()->CreateHttp(2); // 2s timeout
-        auto url  = "http://" + host_ + "/json/info";
-        if (http->Open("GET", url)) {
-            reachable = (http->GetStatusCode() == 200);
-            http->Close();
-        }
-    } catch (...) {
-        reachable = false;
+    auto http = Board::GetInstance().GetNetwork()->CreateHttp(2); // 2s timeout
+    auto url  = BuildUrl("/json/info");
+    if (http->Open("GET", url)) {
+        auto status_code = http->GetStatusCode();
+        reachable = status_code && *status_code == 200;
+        http->Close();
     }
 
     is_online_    = reachable;
@@ -84,27 +81,30 @@ bool WledController::CheckOnline(bool force) {
 // Safe wrappers — check online trước khi gọi
 // ─────────────────────────────────────────────
 
-std::string WledController::SafeHttpGet(const std::string& path) {
+std::expected<std::string, std::string> WledController::SafeHttpGet(
+    const std::string& path) {
     if (!CheckOnline()) {
-        throw std::runtime_error(
+        return std::unexpected(
             "WLED device is offline or unreachable at " + host_ +
             ". Please check power and WiFi connection.");
     }
     return HttpGet(path);
 }
 
-bool WledController::SafeHttpPost(const std::string& path, const std::string& json_body) {
+std::expected<bool, std::string> WledController::SafeHttpPost(
+    const std::string& path, const std::string& json_body) {
     if (!CheckOnline()) {
-        throw std::runtime_error(
+        return std::unexpected(
             "WLED device is offline or unreachable at " + host_ +
             ". Please check power and WiFi connection.");
     }
-    bool ok = HttpPost(path, json_body);
-    if (!ok) {
+    auto result = HttpPost(path, json_body);
+    if (!result) {
         // Nếu post thất bại, invalidate cache để lần sau check lại
         last_check_us_ = 0;
+        return std::unexpected(result.error());
     }
-    return ok;
+    return true;
 }
 
 // ─────────────────────────────────────────────
@@ -112,9 +112,6 @@ bool WledController::SafeHttpPost(const std::string& path, const std::string& js
 // ─────────────────────────────────────────────
 
 std::string WledController::BuildUrl(const std::string& path) const {
-    if (host_.empty()) {
-        throw std::runtime_error("WLED host is not configured");
-    }
     // If host_ already contains a scheme, use it as-is. Otherwise prepend http://
     std::string base = host_;
     if (base.rfind("http://", 0) != 0 && base.rfind("https://", 0) != 0) {
@@ -127,20 +124,26 @@ std::string WledController::BuildUrl(const std::string& path) const {
     return base + path;
 }
 
-std::string WledController::HttpGet(const std::string& path) {
+std::expected<std::string, std::string> WledController::HttpGet(
+    const std::string& path) {
     auto http = Board::GetInstance().GetNetwork()->CreateHttp(5);
     auto url  = BuildUrl(path);
 
     if (!http->Open("GET", url)) {
         last_check_us_ = 0; // invalidate cache
-        throw std::runtime_error("Failed to connect to WLED at " + host_);
+        return std::unexpected("Failed to connect to WLED at " + host_);
     }
 
-    int status_code = http->GetStatusCode();
-    if (status_code != 200) {
+    auto status_code = http->GetStatusCode();
+    if (!status_code) {
         http->Close();
-        throw std::runtime_error("WLED request failed, status: " +
-                                 std::to_string(status_code));
+        return std::unexpected("Failed to get WLED HTTP status: " +
+                               status_code.error().ToString());
+    }
+    if (*status_code != 200) {
+        http->Close();
+        return std::unexpected("WLED request failed, status: " +
+                               std::to_string(*status_code));
     }
 
     std::string response = http->ReadAll();
@@ -148,7 +151,8 @@ std::string WledController::HttpGet(const std::string& path) {
     return response;
 }
 
-bool WledController::HttpPost(const std::string& path, const std::string& json_body) {
+std::expected<void, std::string> WledController::HttpPost(
+    const std::string& path, const std::string& json_body) {
     auto http = Board::GetInstance().GetNetwork()->CreateHttp(5);
     auto url  = BuildUrl(path);
 
@@ -156,23 +160,37 @@ bool WledController::HttpPost(const std::string& path, const std::string& json_b
 
     if (!http->Open("POST", url)) {
         last_check_us_ = 0; // invalidate cache
-        throw std::runtime_error("Failed to connect to WLED at " + host_);
+        return std::unexpected("Failed to connect to WLED at " + host_);
     }
 
     // Write the JSON body after opening the connection
-    http->Write(json_body.data(), json_body.size());
+    auto written = http->Write(json_body.data(), json_body.size());
+    if (!written) {
+        http->Close();
+        return std::unexpected("Failed to write WLED request: " +
+                               written.error().ToString());
+    }
 
     // Signal end of request body
-    http->Write("", 0);
+    auto finished = http->Write("", 0);
+    if (!finished) {
+        http->Close();
+        return std::unexpected("Failed to finish WLED request: " +
+                               finished.error().ToString());
+    }
 
-    int status_code = http->GetStatusCode();
+    auto status_code = http->GetStatusCode();
     http->Close();
 
-    if (status_code != 200) {
-        throw std::runtime_error("WLED request failed, status: " +
-                                 std::to_string(status_code));
+    if (!status_code) {
+        return std::unexpected("Failed to get WLED HTTP status: " +
+                               status_code.error().ToString());
     }
-    return true;
+    if (*status_code != 200) {
+        return std::unexpected("WLED request failed, status: " +
+                               std::to_string(*status_code));
+    }
+    return {};
 }
 
 // ─────────────────────────────────────────────
@@ -200,21 +218,21 @@ void WledController::RegisterTools() {
         "Use this before changing WLED settings if the current state is unknown. "
         "(Lấy trạng thái đèn WLED)",
         PropertyList(),
-        [this](const PropertyList&) -> ReturnValue {
+        [this](const PropertyList&) -> ToolResult {
             return SafeHttpGet("/json/state");
         });
 
     mcp.AddTool("self.wled.turn_on",
         "Turn on the WLED smart light. (Bật đèn WLED)",
         PropertyList(),
-        [this](const PropertyList&) -> ReturnValue {
+        [this](const PropertyList&) -> ToolResult {
             return SafeHttpPost("/json/state", "{\"on\":true}");
         });
 
     mcp.AddTool("self.wled.turn_off",
         "Turn off the WLED smart light. (Tắt đèn WLED)",
         PropertyList(),
-        [this](const PropertyList&) -> ReturnValue {
+        [this](const PropertyList&) -> ToolResult {
             return SafeHttpPost("/json/state", "{\"on\":false}");
         });
 
@@ -225,7 +243,7 @@ void WledController::RegisterTools() {
         PropertyList({
             Property("brightness", kPropertyTypeInteger, 0, 255)
         }),
-        [this](const PropertyList& props) -> ReturnValue {
+        [this](const PropertyList& props) -> ToolResult {
             int bri = props["brightness"].value<int>();
             ESP_LOGI(TAG, "Set WLED brightness to %d", bri);
             return SafeHttpPost("/json/state",
@@ -241,7 +259,7 @@ void WledController::RegisterTools() {
             Property("green", kPropertyTypeInteger, 0, 255),
             Property("blue",  kPropertyTypeInteger, 0, 255)
         }),
-        [this](const PropertyList& props) -> ReturnValue {
+        [this](const PropertyList& props) -> ToolResult {
             int r = props["red"].value<int>();
             int g = props["green"].value<int>();
             int b = props["blue"].value<int>();
@@ -277,7 +295,7 @@ void WledController::RegisterTools() {
         PropertyList({
             Property("effect", kPropertyTypeInteger, 0, 255)
         }),
-        [this](const PropertyList& props) -> ReturnValue {
+        [this](const PropertyList& props) -> ToolResult {
             int fx = props["effect"].value<int>();
             std::string body = "{\"seg\":[{\"id\":" + std::to_string(segment_id_) +
                                ",\"fx\":" + std::to_string(fx) + "}],\"on\":true}";
@@ -290,7 +308,7 @@ void WledController::RegisterTools() {
         "Returns effect names indexed by their numeric ID. "
         "(Liệt kê hiệu ứng ánh sáng WLED)",
         PropertyList(),
-        [this](const PropertyList&) -> ReturnValue {
+        [this](const PropertyList&) -> ToolResult {
             return SafeHttpGet("/json/effects");
         });
 
@@ -300,7 +318,7 @@ void WledController::RegisterTools() {
         PropertyList({
             Property("preset", kPropertyTypeInteger, 0, 250)
         }),
-        [this](const PropertyList& props) -> ReturnValue {
+        [this](const PropertyList& props) -> ToolResult {
             int ps = props["preset"].value<int>();
             ESP_LOGI(TAG, "Apply WLED preset %d", ps);
             return SafeHttpPost("/json/state",
@@ -315,10 +333,10 @@ void WledController::RegisterTools() {
             Property("host",    kPropertyTypeString),
             Property("segment", kPropertyTypeInteger, 0, 0, 15)
         }),
-        [this](const PropertyList& props) -> ReturnValue {
+        [this](const PropertyList& props) -> ToolResult {
             auto host = props["host"].value<std::string>();
             if (host.empty()) {
-                throw std::runtime_error("WLED host cannot be empty");
+                return std::unexpected("WLED host cannot be empty");
             }
             SetHost(host);
 

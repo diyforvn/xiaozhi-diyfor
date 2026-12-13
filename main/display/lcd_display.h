@@ -36,6 +36,7 @@ protected:
 
     void InitializeLcdThemes();
     void ShowEmotion();
+    virtual void OnDisplayRotationChanged() override;
     virtual bool Lock(int timeout_ms = 0) override;
     virtual void Unlock() override;
 

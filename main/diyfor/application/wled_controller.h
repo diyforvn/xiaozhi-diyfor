@@ -1,6 +1,7 @@
 #ifndef WLED_CONTROLLER_H
 #define WLED_CONTROLLER_H
 
+#include <expected>
 #include <string>
 #include <freertos/FreeRTOS.h>
 #include <freertos/semphr.h>
@@ -32,13 +33,15 @@ private:
     // force=true: bỏ qua cache, luôn ping thật
     bool CheckOnline(bool force = false);
 
-    // Wrapper: check online rồi mới gọi, throw nếu offline
-    std::string SafeHttpGet(const std::string& path);
-    bool SafeHttpPost(const std::string& path, const std::string& json_body);
+    // Wrapper: check online rồi mới gọi, trả lỗi nếu offline
+    std::expected<std::string, std::string> SafeHttpGet(const std::string& path);
+    std::expected<bool, std::string> SafeHttpPost(const std::string& path,
+                                                   const std::string& json_body);
 
     std::string BuildUrl(const std::string& path) const;
-    std::string HttpGet(const std::string& path);
-    bool HttpPost(const std::string& path, const std::string& json_body);
+    std::expected<std::string, std::string> HttpGet(const std::string& path);
+    std::expected<void, std::string> HttpPost(const std::string& path,
+                                              const std::string& json_body);
     void RegisterTools();
 };
 

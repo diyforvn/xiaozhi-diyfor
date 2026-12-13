@@ -17,7 +17,7 @@
 
 namespace {
 
-constexpr const char* kDefaultYtUrl = "http://192.168.1.236:8099";
+constexpr const char* kDefaultYtUrl = "http://192.168.1.65:8099";
 constexpr int kYtPollIntervalMs = 2000;
 constexpr int kYtMaxPolls = 90;                                  // ~3 phut
 constexpr size_t kYtMaxFileBytes = 4 * 1024 * 1024 - 16 * 1024;  // kPerTrackCapacity - du phong

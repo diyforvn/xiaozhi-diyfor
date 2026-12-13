@@ -97,6 +97,92 @@ LcdDisplay::LcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_
     esp_timer_create(&preview_timer_args, &preview_timer_);
 }
 
+void LcdDisplay::OnDisplayRotationChanged() {
+    if (!setup_ui_called_) {
+        return;
+    }
+
+    const int screen_width = width();
+    const int screen_height = height();
+    if (container_ != nullptr) {
+        lv_obj_set_size(container_, screen_width, screen_height);
+    }
+    if (top_bar_ != nullptr) {
+        lv_obj_set_width(top_bar_, screen_width);
+    }
+    if (status_bar_ != nullptr) {
+        lv_obj_set_width(status_bar_, screen_width);
+    }
+    if (notification_label_ != nullptr) {
+        lv_obj_set_width(notification_label_, screen_width * 3 / 4);
+    }
+    if (status_label_ != nullptr) {
+        lv_obj_set_width(status_label_, screen_width * 3 / 4);
+    }
+    if (content_ != nullptr) {
+        lv_obj_set_width(content_, screen_width);
+    }
+    if (bottom_bar_ != nullptr) {
+        lv_obj_set_width(bottom_bar_, screen_width);
+    }
+#if CONFIG_USE_WECHAT_MESSAGE_STYLE
+    if (content_ != nullptr) {
+        const lv_coord_t max_bubble_width = screen_width * 85 / 100 - 16;
+        const uint32_t child_count = lv_obj_get_child_cnt(content_);
+        for (uint32_t i = 0; i < child_count; ++i) {
+            lv_obj_t* child = lv_obj_get_child(content_, i);
+            if (child == nullptr) {
+                continue;
+            }
+
+            lv_obj_t* bubble = child;
+            if (lv_obj_get_style_bg_opa(child, LV_PART_MAIN) == LV_OPA_TRANSP &&
+                lv_obj_get_child_cnt(child) > 0) {
+                lv_obj_set_width(child, screen_width);
+                bubble = lv_obj_get_child(child, 0);
+            }
+            if (bubble == nullptr || lv_obj_get_child_cnt(bubble) == 0) {
+                continue;
+            }
+
+            const char* bubble_type = static_cast<const char*>(lv_obj_get_user_data(bubble));
+            if (bubble_type == nullptr || strcmp(bubble_type, "image") == 0) {
+                continue;
+            }
+
+            lv_obj_t* message = lv_obj_get_child(bubble, 0);
+            if (message == nullptr) {
+                continue;
+            }
+            lv_obj_set_width(message, LV_SIZE_CONTENT);
+            lv_obj_update_layout(message);
+            const lv_coord_t natural_width = lv_obj_get_width(message);
+            lv_obj_set_width(message, std::min(natural_width, max_bubble_width));
+            lv_obj_set_width(bubble, LV_SIZE_CONTENT);
+            lv_obj_set_height(bubble, LV_SIZE_CONTENT);
+        }
+    }
+#else
+    if (chat_message_label_ != nullptr) {
+        auto* theme = static_cast<LvglTheme*>(current_theme_);
+        const int horizontal_padding = theme != nullptr ? theme->spacing(8) : 0;
+        lv_obj_set_width(chat_message_label_, screen_width - horizontal_padding);
+    }
+#endif
+    if (low_battery_popup_ != nullptr) {
+        lv_obj_set_width(low_battery_popup_, screen_width * 9 / 10);
+    }
+    if (preview_image_ != nullptr) {
+        lv_obj_set_size(preview_image_, screen_width / 2, screen_height / 2);
+        if (preview_image_cached_ != nullptr) {
+            const auto* image = preview_image_cached_->image_dsc();
+            if (image != nullptr && image->header.w > 0) {
+                lv_image_set_scale(preview_image_, 128 * screen_width / image->header.w);
+            }
+        }
+    }
+}
+
 SpiLcdDisplay::SpiLcdDisplay(esp_lcd_panel_io_handle_t panel_io, esp_lcd_panel_handle_t panel,
                              int width, int height, int offset_x, int offset_y, bool mirror_x,
                              bool mirror_y, bool swap_xy)
@@ -949,7 +1035,7 @@ void LcdDisplay::SetupUI() {
 
     /* Middle layer: preview_image_ - centered display */
     preview_image_ = lv_image_create(screen);
-    lv_obj_set_size(preview_image_, width_ / 2, height_ / 2);
+    lv_obj_set_size(preview_image_, width() / 2, height() / 2);
     lv_obj_align(preview_image_, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(preview_image_, LV_OBJ_FLAG_HIDDEN);
 
@@ -1121,7 +1207,7 @@ void LcdDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
     lv_image_set_src(preview_image_, img_dsc);
     if (img_dsc->header.w > 0 && img_dsc->header.h > 0) {
         // zoom factor 0.5
-        lv_image_set_scale(preview_image_, 128 * width_ / img_dsc->header.w);
+        lv_image_set_scale(preview_image_, 128 * width() / img_dsc->header.w);
     }
 
     // Hide emoji_box_

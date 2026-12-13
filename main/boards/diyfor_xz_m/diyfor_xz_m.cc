@@ -68,11 +68,13 @@
 #define LAMP_GPIO GPIO_NUM_38
 #if defined(CONFIG_DIYFOR_XZ_M_DISPLAY_LCD) && defined(CONFIG_LCD_ST7789_240X320)
 #define LCD_TYPE_ST7789_SERIAL
-#define DISPLAY_WIDTH   240
-#define DISPLAY_HEIGHT  320
-#define DISPLAY_MIRROR_X true
+//#define DISPLAY_WIDTH   240
+//#define DISPLAY_HEIGHT  320
+#define DISPLAY_WIDTH   320
+#define DISPLAY_HEIGHT  240
+#define DISPLAY_MIRROR_X false
 #define DISPLAY_MIRROR_Y true
-#define DISPLAY_SWAP_XY false
+#define DISPLAY_SWAP_XY true
 #define DISPLAY_INVERT_COLOR    false
 #define DISPLAY_RGB_ORDER  LCD_RGB_ELEMENT_ORDER_RGB
 #define DISPLAY_OFFSET_X  0
@@ -309,8 +311,25 @@
 #define DISPLAY_BACKLIGHT_OUTPUT_INVERT false
 #define DISPLAY_SPI_MODE 0
 #endif
+    /*########*/
+    // Độ lệch tấm touch so với hướng quét native của panel (chỉnh theo test 4 góc)
+    #if defined(CONFIG_DIYFOR_XZ_M_DISPLAY_LCD) && defined(CONFIG_LCD_ST7789_240X320)
+    #define TOUCH_FLIP_X    true
+    #define TOUCH_FLIP_Y    false
+    #define TOUCH_FLIP_SWAP false
+    #elif defined(CONFIG_DIYFOR_XZ_M_DISPLAY_LCD) && defined(CONFIG_LCD_ST7789_240X320_NO_IPS)
+    #define TOUCH_FLIP_X    true
+    #define TOUCH_FLIP_Y    false
+    #define TOUCH_FLIP_SWAP false
+    #endif
 
-
+    // Các profile khác (ILI9341, ST7796, ...) giữ nguyên hành vi hiện tại
+    #ifndef TOUCH_FLIP_X
+    #define TOUCH_FLIP_X    false
+    #define TOUCH_FLIP_Y    false
+    #define TOUCH_FLIP_SWAP false
+    #endif
+    /*########*/
 #else
 #error "Select OLED or LCD for DIYfor XZ M"
 #endif
@@ -343,6 +362,7 @@
 #include "mochi_display.h"
 #include <esp_lcd_panel_sh1106.h>
 #elif defined(CONFIG_DIYFOR_XZ_M_DISPLAY_LCD)
+#include "lcd_touch.h"
 #include "robot_eyes/eyes_display.h"
 #include <driver/spi_common.h>
 #if defined(LCD_TYPE_ILI9341_SERIAL)
@@ -451,7 +471,11 @@ private:
     void InitializeSpi() {
         spi_bus_config_t bus_config = {};
         bus_config.mosi_io_num = DISPLAY_MOSI_PIN;
+#if defined(CONFIG_DIYFOR_LCD_TOUCH_XPT2046) && defined(CONFIG_DIYFOR_TOUCH_XPT2046_SHARE_LCD_SPI)
+        bus_config.miso_io_num = static_cast<gpio_num_t>(CONFIG_DIYFOR_TOUCH_SPI_MISO);
+#else
         bus_config.miso_io_num = GPIO_NUM_NC;
+#endif
         bus_config.sclk_io_num = DISPLAY_CLK_PIN;
         bus_config.quadwp_io_num = GPIO_NUM_NC;
         bus_config.quadhd_io_num = GPIO_NUM_NC;
@@ -594,9 +618,34 @@ public:
 #endif
     }
 #else
-    DiyforXzMBoard() : boot_button_(BOOT_BUTTON_GPIO) {
-        InitializeSpi();
-        InitializeLcdDisplay();
+        DiyforXzMBoard() : boot_button_(BOOT_BUTTON_GPIO) {
+            #if defined(CONFIG_DIYFOR_LCD_TOUCH_XPT2046) && (CONFIG_DIYFOR_TOUCH_SPI_CS >= 0)
+                    // Giữ CS của XPT2046 ở mức cao ngay từ đầu để không nhận nhầm lệnh gửi cho LCD
+                    gpio_config_t cs_cfg = {};
+                    cs_cfg.pin_bit_mask = 1ULL << CONFIG_DIYFOR_TOUCH_SPI_CS;
+                    cs_cfg.mode = GPIO_MODE_OUTPUT;
+                    gpio_config(&cs_cfg);
+                    gpio_set_level(static_cast<gpio_num_t>(CONFIG_DIYFOR_TOUCH_SPI_CS), 1);
+            #endif
+                    InitializeSpi();
+                    InitializeLcdDisplay();
+                    
+        Settings display_settings("display", false);
+        const int rotation = display_settings.GetInt("rotation", 0);
+        if (rotation == 0 || rotation == 90 || rotation == 180 || rotation == 270) {
+            if (!display_->SetRotation(static_cast<DisplayRotation>(rotation))) {
+                ESP_LOGW(TAG, "LCD does not support saved rotation %d", rotation);
+            }
+        } else {
+            ESP_LOGW(TAG, "Ignoring invalid saved LCD rotation %d", rotation);
+        }
+        /*diyfor_board::InitializeLcdTouch(DISPLAY_WIDTH, DISPLAY_HEIGHT, DISPLAY_SWAP_XY,
+                                         DISPLAY_MIRROR_X, DISPLAY_MIRROR_Y);*/
+        diyfor_board::InitializeLcdTouch(DISPLAY_WIDTH, DISPLAY_HEIGHT,
+                                 DISPLAY_SWAP_XY != TOUCH_FLIP_SWAP,
+                                 DISPLAY_MIRROR_X != TOUCH_FLIP_X,
+                                 DISPLAY_MIRROR_Y != TOUCH_FLIP_Y);
+
         InitializeButtons();
         InitializeTools();
         GetBacklight()->RestoreBrightness();
