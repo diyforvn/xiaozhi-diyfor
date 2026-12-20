@@ -23,3 +23,5 @@ Video demo chức năng robot Xiaozhi: https://youtu.be/3T8MvWJ0nmU
 Video demo robot Xiaozhi có cảm biến Laser: https://youtu.be/k9yDZeVBJDU
 
 Video demo chức năng nhắc lịch, hẹn giờ: https://youtu.be/ffegAZQsGrY
+
+Video demo tạo màn hình chờ tương tác trên LCD: https://youtu.be/gfByusM1w5o
