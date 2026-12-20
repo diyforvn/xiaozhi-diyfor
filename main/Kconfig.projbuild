@@ -1503,9 +1503,9 @@ menu "DIYfor Screensavers (LCD / OLED)"
     config DIYFOR_SCREENSAVER_SERIAL_CMD
         bool "Enable USB/UART serial config commands (@SS:...)"
         depends on DIYFOR_SCREENSAVER_ENABLE
-        default y
+        default n
         help
-            Keep the optional USB/UART command interface for debugging. The Web Studio
+            Enable the optional USB/UART command interface for debugging. The Web Studio
             uses the local network and does not require this option.
 endmenu
 

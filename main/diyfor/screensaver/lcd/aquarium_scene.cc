@@ -380,6 +380,7 @@ void AquariumScene::Step(uint32_t dt_ms, const ScreensaverConfig& cfg) {
             if (dist < 11.0f * f.scale) {
                 food_[target_food].active = false;
                 f.happy_sec = 1.0f;
+                NotifyFed(f.species_id);
                 if (cfg.aq_bubbles) {
                     SpawnBubble(f.x + (f.facing_right ? 8.0f : -8.0f) * f.scale, f.y - 3.0f, 2.2f);
                 }

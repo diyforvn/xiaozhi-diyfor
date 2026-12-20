@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -32,6 +33,20 @@ public:
 
     // Returns true if (x, y) hits an animated creature.
     virtual bool HitTestCreature(int x, int y) const = 0;
+
+    // Step 2 (pets): fired when a creature eats food. (scene_id, species_id)
+    using FedCallback = std::function<void(const std::string&, const std::string&)>;
+    void SetFedCallback(FedCallback cb) { on_fed_ = std::move(cb); }
+
+protected:
+    void NotifyFed(const std::string& species_id) {
+        if (on_fed_) {
+            on_fed_(Id(), species_id);
+        }
+    }
+
+private:
+    FedCallback on_fed_;
 };
 
 }  // namespace diyfor::screensaver::lcd

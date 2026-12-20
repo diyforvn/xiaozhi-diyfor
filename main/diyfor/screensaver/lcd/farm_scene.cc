@@ -367,6 +367,7 @@ void FarmScene::Step(uint32_t dt_ms, const ScreensaverConfig& cfg) {
                 grains_[target_grain].active = false;
                 b.peck_sec = 0.45f;
                 b.happy_sec = 0.9f;
+                NotifyFed(b.species_id);
             } else {
                 float spd =
                     (b.kind == BirdKind::kChick ? 42.0f : (water_bird ? 32.0f : 36.0f)) * speed_mul;

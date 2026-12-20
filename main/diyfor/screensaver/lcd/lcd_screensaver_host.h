@@ -8,6 +8,8 @@
 
 #include <lvgl.h>
 
+#include "../pet/pet_fx.h"
+#include "../pet/pet_ui.h"
 #include "../screensaver_types.h"
 #include "lcd_screensaver.h"
 
@@ -32,6 +34,8 @@ public:
     void TriggerInteract(InteractionAction action, int norm_x = -1, int norm_y = -1,
                          const std::string& species_id = "");
     bool OnDisplayRotationChanged();
+    // Opens the game-style pet training screen (same as the "Pet" HUD button).
+    bool OpenPetScreen();
 
     bool IsActive() const { return active_; }
     std::string ActiveSceneId() const { return active_scene_ ? active_scene_->Id() : ""; }
@@ -49,6 +53,9 @@ private:
     void NotifyRosterChanged();
     void UpdateHudLabels();
     void UpdateClockLabel();
+    void ProcessPetEvents();
+    void OnPetUiOpenChanged(bool open);
+    void ShowPetToast(const std::string& text, int duration_ms);
 
     static void OnTimerTick(lv_timer_t* timer);
     static void OnCanvasEvent(lv_event_t* e);
@@ -57,6 +64,7 @@ private:
     static void OnSpeciesBtnEvent(lv_event_t* e);
     static void OnRemoveBtnEvent(lv_event_t* e);
     static void OnExitBtnEvent(lv_event_t* e);
+    static void OnPetBtnEvent(lv_event_t* e);
 
     bool active_ = false;
     bool species_picker_open_ = false;
@@ -81,6 +89,11 @@ private:
     lv_obj_t* clock_pill_ = nullptr;
     lv_obj_t* clock_label_ = nullptr;
     lv_obj_t* exit_btn_ = nullptr;
+    lv_obj_t* pet_toast_ = nullptr;
+    int toast_ms_left_ = 0;
+    pet::PetFx pet_fx_;
+    pet::PetUi pet_ui_;
+    lv_obj_t* pet_btn_ = nullptr;
     lv_obj_t* species_bar_ = nullptr;
     lv_obj_t* hud_bar_ = nullptr;
     lv_obj_t* feed_btn_ = nullptr;

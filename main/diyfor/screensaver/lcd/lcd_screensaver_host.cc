@@ -1,6 +1,7 @@
 #include "lcd_screensaver_host.h"
 
 #include <algorithm>
+#include <cctype>
 #include <ctime>
 
 #include <esp_heap_caps.h>
@@ -12,6 +13,7 @@
 #include "board.h"
 #include "display.h"
 #include "farm_scene.h"
+#include "../pet/pet_manager.h"
 #include "sky_scene.h"
 #include "zoo_scene.h"
 
@@ -175,6 +177,20 @@ void LcdScreensaverHost::BuildOverlay(int screen_w, int screen_h) {
     lv_obj_align(exit_btn_, LV_ALIGN_TOP_RIGHT, -8, 6);
     lv_obj_add_event_cb(exit_btn_, OnExitBtnEvent, LV_EVENT_CLICKED, this);
 
+    // Pet toast (level-up / training / match result). ASCII only: default LVGL font.
+    pet_toast_ = lv_label_create(overlay_);
+    lv_label_set_text(pet_toast_, "");
+    lv_obj_set_style_text_font(pet_toast_, LV_FONT_DEFAULT, 0);
+    lv_obj_set_style_text_color(pet_toast_, lv_color_white(), 0);
+    lv_obj_set_style_bg_color(pet_toast_, lv_color_hex(0x0B1524), 0);
+    lv_obj_set_style_bg_opa(pet_toast_, LV_OPA_70, 0);
+    lv_obj_set_style_radius(pet_toast_, 10, 0);
+    lv_obj_set_style_pad_hor(pet_toast_, 8, 0);
+    lv_obj_set_style_pad_ver(pet_toast_, 3, 0);
+    lv_obj_align(pet_toast_, LV_ALIGN_TOP_MID, 0, 32);
+    lv_obj_add_flag(pet_toast_, LV_OBJ_FLAG_HIDDEN);
+    toast_ms_left_ = 0;
+
     // Species picker tray (hidden until user taps +Add)
     species_bar_ = lv_obj_create(overlay_);
     lv_obj_remove_style_all(species_bar_);
@@ -198,9 +214,13 @@ void LcdScreensaverHost::BuildOverlay(int screen_w, int screen_h) {
     // Bottom interactive HUD bar
     hud_bar_ = lv_obj_create(overlay_);
     lv_obj_remove_style_all(hud_bar_);
-    lv_obj_set_size(hud_bar_, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(hud_bar_, LV_FLEX_FLOW_ROW);
+    // Fixed width + wrap: on narrow LCDs the buttons flow onto a second row instead of
+    // running off the edges of the screen.
+    lv_obj_set_size(hud_bar_, screen_w - 12, LV_SIZE_CONTENT);
+    lv_obj_set_flex_flow(hud_bar_, LV_FLEX_FLOW_ROW_WRAP);
+    lv_obj_set_flex_align(hud_bar_, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
     lv_obj_set_style_pad_column(hud_bar_, 6, 0);
+    lv_obj_set_style_pad_row(hud_bar_, 4, 0);
     lv_obj_align(hud_bar_, LV_ALIGN_BOTTOM_MID, 0, -6);
 
     feed_btn_ = CreatePillButton(hud_bar_, "Cho an", 0x2E7D32);
@@ -216,6 +236,22 @@ void LcdScreensaverHost::BuildOverlay(int screen_w, int screen_h) {
     add_btn_ = CreatePillButton(hud_bar_, active_scene_->AddButtonLabel(), 0x0277BD);
     add_label_ = lv_obj_get_child(add_btn_, 0);
     lv_obj_add_event_cb(add_btn_, OnAddBtnEvent, LV_EVENT_CLICKED, this);
+
+    // "Pet" entry lives in the top row next to the X button, so it is always visible
+    // (even when the bottom HUD is hidden or crowded).
+    pet_btn_ = CreatePillButton(overlay_, "Pet", 0x6A1B9A);
+    lv_obj_align(pet_btn_, LV_ALIGN_TOP_RIGHT, -46, 6);
+    lv_obj_add_event_cb(pet_btn_, OnPetBtnEvent, LV_EVENT_CLICKED, this);
+
+    // Game-style pet screens (training list + live arena view) sit above the HUD.
+    {
+        pet::PetUi::Hooks hooks;
+        hooks.toast = [this](const std::string& text, int ms) { ShowPetToast(text, ms); };
+        hooks.on_open_changed = [this](bool open) { OnPetUiOpenChanged(open); };
+        pet_ui_.Build(overlay_, screen_w, screen_h, buf_w_, buf_h_, &pet_fx_, std::move(hooks));
+    }
+    lv_obj_move_foreground(exit_btn_);
+    lv_obj_move_foreground(pet_toast_);
 
     species_picker_open_ = false;
     RebuildSpeciesBar();
@@ -297,6 +333,48 @@ void LcdScreensaverHost::UpdateHudLabels() {
     }
 }
 
+void LcdScreensaverHost::ShowPetToast(const std::string& text, int duration_ms) {
+    if (!pet_toast_) {
+        return;
+    }
+    lv_label_set_text(pet_toast_, text.c_str());
+    lv_obj_remove_flag(pet_toast_, LV_OBJ_FLAG_HIDDEN);
+    lv_obj_align(pet_toast_, LV_ALIGN_TOP_MID, 0, 32);
+    toast_ms_left_ = duration_ms;
+}
+
+// Runs inside the LVGL timer (display already locked).
+void LcdScreensaverHost::ProcessPetEvents() {
+    pet::PetEvent ev;
+    while (pet::PetManager::GetInstance().PopEvent(&ev)) {
+        switch (ev.type) {
+            case pet::PetEvent::Type::kLevelUp:
+                pet_fx_.StartFireworks(ev.color);
+                ShowPetToast("LEVEL UP! " + ev.text, 3000);
+                break;
+            case pet::PetEvent::Type::kTrain: {
+                pet_fx_.StartTraining(ev.drill, ev.scene_id, ev.species_id, ev.color, 5000);
+                std::string label = ev.drill == "rest" ? "REST" : "TRAIN " + ev.drill;
+                for (auto& c : label) {
+                    c = static_cast<char>(toupper(static_cast<unsigned char>(c)));
+                }
+                ShowPetToast(label + ": " + ev.text, 5000);
+                break;
+            }
+            case pet::PetEvent::Type::kWin:
+                if (pet_ui_.mode() != pet::PetUi::Mode::kBattle) pet_fx_.StartCelebrate(true);
+                ShowPetToast(ev.text, 3500);
+                break;
+            case pet::PetEvent::Type::kLose:
+                if (pet_ui_.mode() != pet::PetUi::Mode::kBattle) pet_fx_.StartCelebrate(false);
+                ShowPetToast(ev.text, 3000);
+                break;
+            default:
+                break;
+        }
+    }
+}
+
 void LcdScreensaverHost::UpdateClockLabel() {
     if (!clock_label_ || !cfg_.show_clock)
         return;
@@ -339,6 +417,11 @@ bool LcdScreensaverHost::Start(const std::string& scene_id, const ScreensaverCon
 
     active_scene_ = std::move(scene);
     active_scene_->Init(buf_w_, buf_h_, cfg_);
+    active_scene_->SetFedCallback([](const std::string& scene_id, const std::string& species_id) {
+        pet::PetManager::GetInstance().OnCreatureFed(scene_id, species_id);
+    });
+    pet_fx_.Reset();
+    pet::PetManager::GetInstance().ClearEvents();
 
     {
         DisplayLockGuard lock(display);
@@ -376,12 +459,15 @@ void LcdScreensaverHost::Stop() {
             timer_ = nullptr;
         }
         if (overlay_) {
+            pet_ui_.Detach();
             lv_obj_delete(overlay_);
             overlay_ = nullptr;
             canvas_ = nullptr;
             clock_pill_ = nullptr;
             clock_label_ = nullptr;
             exit_btn_ = nullptr;
+            pet_btn_ = nullptr;
+            pet_toast_ = nullptr;
             species_bar_ = nullptr;
             hud_bar_ = nullptr;
             feed_btn_ = nullptr;
@@ -433,12 +519,15 @@ bool LcdScreensaverHost::OnDisplayRotationChanged() {
     }
 
     if (overlay_) {
+        pet_ui_.Detach();
         lv_obj_delete(overlay_);
         overlay_ = nullptr;
         canvas_ = nullptr;
         clock_pill_ = nullptr;
         clock_label_ = nullptr;
         exit_btn_ = nullptr;
+        pet_btn_ = nullptr;
+        pet_toast_ = nullptr;
         species_bar_ = nullptr;
         hud_bar_ = nullptr;
         feed_btn_ = nullptr;
@@ -497,6 +586,19 @@ void LcdScreensaverHost::OnTimerTick(lv_timer_t* timer) {
 
     self->active_scene_->Step(dt_ms, self->cfg_);
     self->active_scene_->Render(self->canvas_buf_, self->buf_w_, self->buf_h_, self->cfg_);
+    self->ProcessPetEvents();
+    self->pet_ui_.Tick(dt_ms);
+    self->pet_ui_.DrawBackdrop(self->canvas_buf_, self->buf_w_, self->buf_h_);
+    if (self->pet_fx_.Active()) {
+        self->pet_fx_.Update(dt_ms, self->buf_w_, self->buf_h_);
+        self->pet_fx_.Draw(self->canvas_buf_, self->buf_w_, self->buf_h_);
+    }
+    if (self->pet_toast_ && self->toast_ms_left_ > 0) {
+        self->toast_ms_left_ -= static_cast<int>(dt_ms);
+        if (self->toast_ms_left_ <= 0) {
+            lv_obj_add_flag(self->pet_toast_, LV_OBJ_FLAG_HIDDEN);
+        }
+    }
     if (self->canvas_) {
         lv_obj_invalidate(self->canvas_);
     }
@@ -517,6 +619,9 @@ void LcdScreensaverHost::OnCanvasEvent(lv_event_t* e) {
     }
 
     if (code == LV_EVENT_CLICKED) {
+        if (self->pet_ui_.IsOpen()) {
+            return;
+        }
         if (self->species_picker_open_) {
             self->SetSpeciesPickerVisible(false);
             return;
@@ -594,6 +699,41 @@ void LcdScreensaverHost::OnRemoveBtnEvent(lv_event_t* e) {
     self->active_scene_->OnInteract(self->buf_w_ / 2, self->buf_h_ / 2,
                                     InteractionAction::kRemoveEntity);
     self->NotifyRosterChanged();
+}
+
+void LcdScreensaverHost::OnPetBtnEvent(lv_event_t* e) {
+    auto* self = static_cast<LcdScreensaverHost*>(lv_event_get_user_data(e));
+    if (!self)
+        return;
+    self->SetSpeciesPickerVisible(false);
+    self->pet_ui_.OpenTrain();
+}
+
+void LcdScreensaverHost::OnPetUiOpenChanged(bool open) {
+    if (!overlay_)
+        return;
+    if (open) {
+        SetSpeciesPickerVisible(false);
+        if (hud_bar_) lv_obj_add_flag(hud_bar_, LV_OBJ_FLAG_HIDDEN);
+        if (clock_pill_) lv_obj_add_flag(clock_pill_, LV_OBJ_FLAG_HIDDEN);
+        if (pet_btn_) lv_obj_add_flag(pet_btn_, LV_OBJ_FLAG_HIDDEN);
+    } else {
+        if (pet_btn_) lv_obj_remove_flag(pet_btn_, LV_OBJ_FLAG_HIDDEN);
+        UpdateHudLabels();
+    }
+}
+
+bool LcdScreensaverHost::OpenPetScreen() {
+    if (!active_ || !overlay_)
+        return false;
+    auto display = Board::GetInstance().GetDisplay();
+    if (!display)
+        return false;
+    DisplayLockGuard lock(display);
+    if (!lock)
+        return false;
+    pet_ui_.OpenTrain();
+    return true;
 }
 
 void LcdScreensaverHost::OnExitBtnEvent(lv_event_t* e) {

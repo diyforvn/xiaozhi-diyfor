@@ -355,6 +355,7 @@ void ZooScene::Step(uint32_t dt_ms, const ScreensaverConfig& cfg) {
                 treats_[target_treat].active = false;
                 a.eat_sec = 0.55f;
                 a.happy_sec = 1.0f;
+                NotifyFed(a.species_id);
             } else {
                 float spd = base_walk * 1.75f * speed_mul;
                 a.vx = (dx / dist) * spd;

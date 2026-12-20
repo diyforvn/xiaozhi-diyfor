@@ -10,7 +10,9 @@
 #include <mdns.h>
 #include <unistd.h>
 #include <algorithm>
+#include <cctype>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <functional>
 #include <memory>
@@ -23,7 +25,9 @@
 #include "board.h"
 #include "display.h"
 #include "mcp_server.h"
+#include "pet/battle_session.h"
 #include "settings.h"
+#include "system_info.h"
 
 static const char* TAG = "ScreensaverMgr";
 static constexpr const char* kNvsNamespace = "screensaver";
@@ -336,6 +340,345 @@ esp_err_t SetDisplayRotationHandler(httpd_req_t* req) {
     return httpd_resp_sendstr(req, result->response.c_str());
 }
 
+
+// ---------------------------------------------------------------------------------------------
+// Step 2: device identity, pets and arena endpoints
+// ---------------------------------------------------------------------------------------------
+
+void SetJsonHeaders(httpd_req_t* req) {
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "null");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Private-Network", "true");
+}
+
+esp_err_t SendJsonString(httpd_req_t* req, const std::string& json) {
+    SetJsonHeaders(req);
+    return httpd_resp_sendstr(req, json.c_str());
+}
+
+std::string PrintJson(cJSON* root) {
+    char* printed = cJSON_PrintUnformatted(root);
+    std::string out = printed ? printed : "{}";
+    if (printed) {
+        cJSON_free(printed);
+    }
+    cJSON_Delete(root);
+    return out;
+}
+
+// Runs fn on the application task and waits for it. Returns nullptr (after sending the HTTP
+// error itself) when the command could not be queued or timed out.
+std::shared_ptr<HttpCommandResult> RunOnMain(httpd_req_t* req,
+                                             std::function<void(HttpCommandResult&)> fn) {
+    auto result = CreateCommandResult();
+    if (!result) {
+        SendJsonError(req, "500 Internal Server Error", "Unable to allocate command result");
+        return nullptr;
+    }
+    Application::GetInstance().Schedule([fn = std::move(fn), result]() {
+        fn(*result);
+        xSemaphoreGive(result->completed);
+    });
+    if (xSemaphoreTake(result->completed, kHttpCommandTimeout) != pdTRUE) {
+        SendJsonError(req, "503 Service Unavailable", "Timed out applying pet command");
+        return nullptr;
+    }
+    return result;
+}
+
+std::string QueryParam(httpd_req_t* req, const char* key) {
+    char query[96];
+    if (httpd_req_get_url_query_str(req, query, sizeof(query)) != ESP_OK) {
+        return "";
+    }
+    char value[48];
+    if (httpd_query_key_value(query, key, value, sizeof(value)) != ESP_OK) {
+        return "";
+    }
+    return value;
+}
+
+std::string JsonString(cJSON* root, const char* key) {
+    cJSON* v = cJSON_GetObjectItem(root, key);
+    return (cJSON_IsString(v) && v->valuestring) ? v->valuestring : "";
+}
+
+std::string TrainResultJson(const pet::TrainResult& r) {
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", r.ok);
+    cJSON_AddStringToObject(o, "drill", r.drill.c_str());
+    cJSON_AddNumberToObject(o, "xp_gained", r.xp_gained);
+    cJSON_AddNumberToObject(o, "stat_gained", r.stat_gained);
+    cJSON_AddNumberToObject(o, "levels_gained", r.levels_gained);
+    cJSON_AddBoolToObject(o, "leveled_up", r.levels_gained > 0);
+    cJSON* skills = cJSON_AddArrayToObject(o, "new_skills");
+    for (const auto& id : r.new_skills) {
+        cJSON_AddItemToArray(skills, cJSON_CreateString(id.c_str()));
+    }
+    cJSON* pet_json = cJSON_Parse(pet::PetManager::GetInstance().PetJson(r.pet).c_str());
+    if (pet_json) {
+        cJSON_AddItemToObject(o, "pet", pet_json);
+    }
+    return PrintJson(o);
+}
+
+std::string MatchOutcomeJson(const pet::MatchOutcome& m) {
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", m.ok);
+    cJSON_AddBoolToObject(o, "won", m.won);
+    cJSON_AddNumberToObject(o, "xp_gained", m.xp_gained);
+    cJSON_AddNumberToObject(o, "levels_gained", m.levels_gained);
+    cJSON_AddBoolToObject(o, "leveled_up", m.levels_gained > 0);
+    cJSON* pet_json = cJSON_Parse(pet::PetManager::GetInstance().PetJson(m.pet).c_str());
+    if (pet_json) {
+        cJSON_AddItemToObject(o, "pet", pet_json);
+    }
+    return PrintJson(o);
+}
+
+esp_err_t GetIdentityHandler(httpd_req_t* req) {
+    auto& manager = ScreensaverManager::GetInstance();
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddStringToObject(o, "device_id", manager.BoardId().c_str());
+    cJSON_AddStringToObject(o, "board_name", manager.BoardName().c_str());
+    cJSON_AddStringToObject(o, "mdns_host", manager.MdnsHost().c_str());
+    cJSON_AddNumberToObject(o, "port", kStudioPort);
+    return SendJsonString(req, PrintJson(o));
+}
+
+esp_err_t GetPetsHandler(httpd_req_t* req) {
+    return SendJsonString(req, pet::PetManager::GetInstance().ListJson());
+}
+
+esp_err_t TrainPetHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    std::string uid = JsonString(root, "uid");
+    std::string drill = JsonString(root, "drill");
+    cJSON_Delete(root);
+
+    auto& manager = ScreensaverManager::GetInstance();
+    auto result = RunOnMain(req, [&manager, uid, drill](HttpCommandResult& r) {
+        pet::TrainResult t = manager.TrainPet(uid, drill);
+        r.success = t.ok;
+        r.error = t.error;
+        r.response = TrainResultJson(t);
+    });
+    if (!result) {
+        return ESP_OK;
+    }
+    if (!result->success) {
+        return SendJsonError(req, "409 Conflict", result->error.c_str());
+    }
+    return SendJsonString(req, result->response);
+}
+
+esp_err_t ExportPetHandler(httpd_req_t* req) {
+    auto& manager = ScreensaverManager::GetInstance();
+    std::string json;
+    std::string err;
+    if (!pet::PetManager::GetInstance().ExportJson(manager.BoardId(), manager.BoardName(),
+                                                   QueryParam(req, "uid"), &json, &err)) {
+        return SendJsonError(req, "404 Not Found", err.c_str());
+    }
+    return SendJsonString(req, json);
+}
+
+esp_err_t SelectPetHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    std::string uid = JsonString(root, "uid");
+    cJSON_Delete(root);
+
+    pet::PetProfile selected;
+    std::string err;
+    if (!pet::PetManager::GetInstance().SelectChampion(uid, &selected, &err)) {
+        return SendJsonError(req, "404 Not Found", err.c_str());
+    }
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", true);
+    cJSON_AddStringToObject(o, "active_pet_uid", selected.uid.c_str());
+    return SendJsonString(req, PrintJson(o));
+}
+
+esp_err_t MatchResultHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    std::string uid = JsonString(root, "uid");
+    std::string winner = JsonString(root, "winner_uid");
+    std::string opponent = JsonString(root, "opponent_name");
+    std::string sig = JsonString(root, "sig");
+    cJSON* xp_v = cJSON_GetObjectItem(root, "xp_gained");
+    int xp = cJSON_IsNumber(xp_v) ? xp_v->valueint : 0;
+    cJSON_Delete(root);
+    if (uid.empty() || sig.empty()) {
+        return SendJsonError(req, "400 Bad Request", "uid and sig are required");
+    }
+
+    auto& manager = ScreensaverManager::GetInstance();
+    int status = 400;
+    auto result = RunOnMain(req, [&manager, uid, winner, xp, sig, opponent](HttpCommandResult& r) {
+        pet::MatchOutcome m = manager.ApplyPetMatch(uid, winner, xp, sig, opponent);
+        r.success = m.ok;
+        r.error = m.error;
+        r.response = m.ok ? MatchOutcomeJson(m) : std::to_string(m.http_status);
+    });
+    if (!result) {
+        return ESP_OK;
+    }
+    if (!result->success) {
+        status = std::atoi(result->response.c_str());
+        const char* line = status == 404 ? "404 Not Found"
+                           : status == 409 ? "409 Conflict" : "400 Bad Request";
+        return SendJsonError(req, line, result->error.c_str());
+    }
+    return SendJsonString(req, result->response);
+}
+
+
+int JsonInt(cJSON* root, const char* key, int def = 0) {
+    cJSON* v = cJSON_GetObjectItem(root, key);
+    return cJSON_IsNumber(v) ? v->valueint : def;
+}
+
+bool ParseFoe(cJSON* foe, pet::BattleFighter* out, std::string* err) {
+    if (!cJSON_IsObject(foe)) {
+        *err = "foe object is required";
+        return false;
+    }
+    std::string scene = JsonString(foe, "scene_id");
+    std::string species = JsonString(foe, "species_id");
+    if (!IsValidSpeciesForScene(scene, species)) {
+        *err = "foe scene_id / species_id invalid";
+        return false;
+    }
+    out->scene_id = scene;
+    out->species_id = species;
+    out->color = pet::SpeciesColor(scene, species);
+    out->name = pet::ToAscii(JsonString(foe, "name"), 16);
+    if (out->name.empty()) {
+        out->name = pet::SpeciesLabel(scene, species);
+    }
+    out->owner = pet::ToAscii(JsonString(foe, "owner"), 14);
+    out->level = std::clamp(JsonInt(foe, "level", 1), 1, pet::kMaxLevel);
+    out->hp_max = std::clamp(JsonInt(foe, "hp_max", 100), 1, 9999);
+    out->hp = out->hp_max;
+    return true;
+}
+
+esp_err_t BattleStartHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    auto& manager = ScreensaverManager::GetInstance();
+    const std::string uid = JsonString(root, "uid");
+    pet::PetProfile mine;
+    if (uid.empty() || !pet::PetManager::GetInstance().GetPet(uid, &mine) || mine.uid != uid) {
+        cJSON_Delete(root);
+        return SendJsonError(req, "404 Not Found", "Pet not found");
+    }
+    pet::BattleFighter me;
+    me.name = pet::ToAscii(mine.nickname, 16);
+    if (me.name.empty()) {
+        me.name = pet::SpeciesLabel(mine.scene_id, mine.species_id);
+    }
+    me.owner = pet::ToAscii(manager.BoardName(), 14);
+    me.scene_id = mine.scene_id;
+    me.species_id = mine.species_id;
+    me.color = pet::SpeciesColor(mine.scene_id, mine.species_id);
+    me.level = mine.level;
+    me.hp_max = mine.hp_max;
+    me.hp = mine.hp_max;
+    pet::BattleFighter foe;
+    std::string err;
+    if (!ParseFoe(cJSON_GetObjectItem(root, "foe"), &foe, &err)) {
+        cJSON_Delete(root);
+        return SendJsonError(req, "400 Bad Request", err.c_str());
+    }
+    cJSON_Delete(root);
+
+    auto result = RunOnMain(req, [&manager](HttpCommandResult& r) {
+        r.success = manager.BeginBattleDisplay();
+    });
+    if (!result) {
+        return ESP_OK;
+    }
+    pet::BattleSession::GetInstance().Start(me, foe);
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", true);
+    cJSON_AddBoolToObject(o, "shown", result->success);
+    return SendJsonString(req, PrintJson(o));
+}
+
+esp_err_t BattleEventHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    pet::BattleEvent ev;
+    ev.actor_me = JsonString(root, "actor") != "foe";
+    ev.skill_id = pet::ToAscii(JsonString(root, "skill"), 24);
+    ev.effect = pet::ToAscii(JsonString(root, "effect"), 16);
+    ev.note = pet::ToAscii(JsonString(root, "note"), 12);
+    ev.dmg = std::clamp(JsonInt(root, "dmg"), 0, 99999);
+    ev.amount = std::clamp(JsonInt(root, "amount"), 0, 99999);
+    ev.hp_me = std::clamp(JsonInt(root, "hp_me"), 0, 99999);
+    ev.hp_foe = std::clamp(JsonInt(root, "hp_foe"), 0, 99999);
+    ev.sh_me = std::clamp(JsonInt(root, "sh_me"), 0, 99999);
+    ev.sh_foe = std::clamp(JsonInt(root, "sh_foe"), 0, 99999);
+    ev.rage_me = std::clamp(JsonInt(root, "rage_me"), 0, 100);
+    ev.rage_foe = std::clamp(JsonInt(root, "rage_foe"), 0, 100);
+    cJSON_Delete(root);
+    pet::BattleSession::GetInstance().PushAction(ev);
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", true);
+    return SendJsonString(req, PrintJson(o));
+}
+
+esp_err_t BattleEndHandler(httpd_req_t* req) {
+    std::string body;
+    if (!ReadJsonBody(req, body)) {
+        return SendJsonError(req, "400 Bad Request", "Invalid or oversized JSON body");
+    }
+    cJSON* root = cJSON_Parse(body.c_str());
+    if (!root) {
+        return SendJsonError(req, "400 Bad Request", "Invalid JSON");
+    }
+    const bool me_won = JsonString(root, "winner") == "me";
+    cJSON_Delete(root);
+    pet::BattleSession::GetInstance().End(me_won);
+    cJSON* o = cJSON_CreateObject();
+    cJSON_AddBoolToObject(o, "ok", true);
+    return SendJsonString(req, PrintJson(o));
+}
+
 }  // namespace
 
 ScreensaverManager& ScreensaverManager::GetInstance() {
@@ -351,7 +694,18 @@ void ScreensaverManager::Init() {
         initialized_ = true;
     }
     LoadFromNvs();
+    {
+        auto& pets = pet::PetManager::GetInstance();
+        pets.Init();
+        ScreensaverConfig c = GetConfig();
+        pets.SyncRoster("aquarium", c.aq_species);
+        pets.SyncRoster("farm", c.farm_species);
+        pets.SyncRoster("zoo", c.zoo_species);
+        pets.SyncRoster("sky", c.sky_species);
+        pets.Flush();
+    }
     RegisterMcpTools();
+    RegisterPetMcpTools();
 #if CONFIG_DIYFOR_SCREENSAVER_SERIAL_CMD
     StartSerialCommandTask();
 #endif
@@ -381,27 +735,30 @@ bool ScreensaverManager::StartMdns() {
         return false;
     }
 
-    err = mdns_hostname_set("xiaozhi");
+    const ScreensaverConfig cfg = GetConfig();
+    err = mdns_hostname_set(cfg.mdns_hostname.c_str());
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Failed to set mDNS hostname: %s", esp_err_to_name(err));
         return false;
     }
 
-    mdns_txt_item_t service_txt[] = {{"path", "/screensaver"}};
-    err = mdns_service_add("XiaoZhi Screensaver", "_http", "_tcp", kStudioPort, service_txt, 1);
+    mdns_instance_name_set(cfg.board_name.c_str());
+    mdns_txt_item_t service_txt[] = {{"path", "/screensaver"}, {"board", cfg.board_name.c_str()}};
+    err = mdns_service_add("XiaoZhi Screensaver", "_http", "_tcp", kStudioPort, service_txt, 2);
     if (err != ESP_OK) {
         ESP_LOGE(TAG, "Failed to advertise Screensaver Studio over mDNS: %s", esp_err_to_name(err));
         return false;
     }
-    ESP_LOGI(TAG, "Screensaver Studio hostname: http://xiaozhi.local:%u", kStudioPort);
+    ESP_LOGI(TAG, "Screensaver Studio hostname: http://%s.local:%u", cfg.mdns_hostname.c_str(),
+             kStudioPort);
     return true;
 }
 
 bool ScreensaverManager::StartHttpServer() {
     httpd_config_t config = HTTPD_DEFAULT_CONFIG();
     config.server_port = kStudioPort;
-    config.max_uri_handlers = 10;
-    config.stack_size = 6144;
+    config.max_uri_handlers = 32;
+    config.stack_size = 8192;
     config.lru_purge_enable = true;
 
     httpd_handle_t server = nullptr;
@@ -451,6 +808,78 @@ bool ScreensaverManager::StartHttpServer() {
         {.uri = "/api/display/rotation",
          .method = HTTP_POST,
          .handler = SetDisplayRotationHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/device/identity",
+         .method = HTTP_GET,
+         .handler = GetIdentityHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/device/identity",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets",
+         .method = HTTP_GET,
+         .handler = GetPetsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/train",
+         .method = HTTP_POST,
+         .handler = TrainPetHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/train",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/export",
+         .method = HTTP_GET,
+         .handler = ExportPetHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/export",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/select",
+         .method = HTTP_POST,
+         .handler = SelectPetHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/select",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/match_result",
+         .method = HTTP_POST,
+         .handler = MatchResultHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/pets/match_result",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/start",
+         .method = HTTP_POST,
+         .handler = BattleStartHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/start",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/event",
+         .method = HTTP_POST,
+         .handler = BattleEventHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/event",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/end",
+         .method = HTTP_POST,
+         .handler = BattleEndHandler,
+         .user_ctx = nullptr},
+        {.uri = "/api/battle/end",
+         .method = HTTP_OPTIONS,
+         .handler = OptionsHandler,
          .user_ctx = nullptr},
     };
     for (const auto& route : routes) {
@@ -528,6 +957,7 @@ void ScreensaverManager::OnDeviceStateChanged(DeviceState new_state) {
 }
 
 void ScreensaverManager::OnClockTick() {
+    pet::PetManager::GetInstance().Tick();
     if (current_state_ != kDeviceStateIdle) {
         return;
     }
@@ -578,6 +1008,7 @@ bool ScreensaverManager::ShowNow() {
 }
 
 void ScreensaverManager::HideNow() {
+    pet::PetManager::GetInstance().Flush();
     if (lcd_host_.IsActive()) {
         lcd_host_.Stop();
     }
@@ -625,10 +1056,14 @@ bool ScreensaverManager::SetScene(const std::string& scene_id, bool show_now) {
 bool ScreensaverManager::UpdateConfigJson(const std::string& json_str, std::string* error) {
     ScreensaverConfig updated;
     std::string prev_lcd_scene;
+    std::string prev_host;
+    std::string prev_board_name;
     {
         std::lock_guard<std::mutex> lk(mu_);
         updated = cfg_;
         prev_lcd_scene = cfg_.lcd_scene;
+        prev_host = cfg_.mdns_hostname;
+        prev_board_name = cfg_.board_name;
     }
 
     if (!ApplyJsonToConfig(json_str, updated, error)) {
@@ -640,6 +1075,15 @@ bool ScreensaverManager::UpdateConfigJson(const std::string& json_str, std::stri
         cfg_ = updated;
     }
     SaveToNvs(updated);
+
+    if (mdns_started_ && updated.mdns_hostname != prev_host) {
+        if (mdns_hostname_set(updated.mdns_hostname.c_str()) == ESP_OK) {
+            ESP_LOGI(TAG, "mDNS hostname changed to %s.local", updated.mdns_hostname.c_str());
+        }
+    }
+    if (mdns_started_ && updated.board_name != prev_board_name) {
+        mdns_instance_name_set(updated.board_name.c_str());
+    }
 
     if (!updated.enabled || updated.lcd_scene == "none") {
         HideNow();
@@ -693,6 +1137,7 @@ void ScreensaverManager::SyncRosterFromScene(const std::string& scene_id,
                                              const std::vector<std::string>& roster) {
     if (roster.empty())
         return;
+    pet::PetManager::GetInstance().SyncRoster(scene_id, roster);
     ScreensaverConfig copy;
     {
         std::lock_guard<std::mutex> lk(mu_);
@@ -803,6 +1248,137 @@ void ScreensaverManager::RegisterMcpTools() {
                     HideNow();
                     return true;
                 });
+}
+
+std::string ScreensaverManager::BoardId() const {
+    std::string mac = SystemInfo::GetMacAddress();
+    std::string id;
+    for (char c : mac) {
+        if (c != ':') {
+            id.push_back(static_cast<char>(toupper(static_cast<unsigned char>(c))));
+        }
+    }
+    return id;
+}
+
+std::string ScreensaverManager::BoardName() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return cfg_.board_name;
+}
+
+std::string ScreensaverManager::MdnsHost() const {
+    std::lock_guard<std::mutex> lk(mu_);
+    return cfg_.mdns_hostname + ".local";
+}
+
+void ScreensaverManager::EnsureScreensaverVisibleForFx() {
+    // Best effort: effects only play on the LCD screensaver, and only while the device is idle.
+    if (!lcd_host_.IsActive() && IsLcdBranchActive() && current_state_ == kDeviceStateIdle) {
+        ShowNow();
+    }
+}
+
+bool ScreensaverManager::OpenPetScreen() {
+    EnsureScreensaverVisibleForFx();
+    return lcd_host_.OpenPetScreen();
+}
+
+bool ScreensaverManager::BeginBattleDisplay() {
+    EnsureScreensaverVisibleForFx();
+    return lcd_host_.IsActive();
+}
+
+pet::TrainResult ScreensaverManager::TrainPet(const std::string& target, const std::string& drill) {
+    EnsureScreensaverVisibleForFx();
+    return pet::PetManager::GetInstance().Train(target, drill);
+}
+
+pet::MatchOutcome ScreensaverManager::ApplyPetMatch(const std::string& uid,
+                                                    const std::string& winner_uid, int xp_gained,
+                                                    const std::string& sig,
+                                                    const std::string& opponent_name) {
+    EnsureScreensaverVisibleForFx();
+    return pet::PetManager::GetInstance().ApplyMatchResult(BoardId(), uid, winner_uid, xp_gained,
+                                                           sig, opponent_name);
+}
+
+void ScreensaverManager::RegisterPetMcpTools() {
+    auto& mcp = McpServer::GetInstance();
+
+    mcp.AddTool(
+        "self.pet.get_status",
+        "Get a pet's name, species, level, XP, stats (HP/ATK/DEF/SPD), energy, mood, win/loss "
+        "record and unlocked skills. 'target' is a pet uid, nickname or species id (e.g. 'lion'); "
+        "empty = the champion. With target 'all' list every pet.",
+        PropertyList({Property("target", kPropertyTypeString, "")}),
+        [](const PropertyList& props) -> ReturnValue {
+            auto& pets = pet::PetManager::GetInstance();
+            std::string target = props["target"].value<std::string>();
+            if (target == "all") {
+                return pets.ListJson();
+            }
+            pet::PetProfile p;
+            if (!pets.GetPet(target, &p)) {
+                return std::string("{\"error\":\"Pet not found\"}");
+            }
+            return pets.PetJson(p);
+        });
+
+    mcp.AddTool(
+        "self.pet.select_champion",
+        "Choose which pet is the active champion for arena battles. 'target' is a pet uid, "
+        "nickname or species id such as 'shark', 'rooster', 'lion' or 'eagle'.",
+        PropertyList({Property("target", kPropertyTypeString)}),
+        [](const PropertyList& props) -> ReturnValue {
+            pet::PetProfile p;
+            std::string err;
+            if (!pet::PetManager::GetInstance().SelectChampion(props["target"].value<std::string>(),
+                                                               &p, &err)) {
+                return std::string("{\"error\":\"") + err + "\"}";
+            }
+            return pet::PetManager::GetInstance().PetJson(p);
+        });
+
+    mcp.AddTool(
+        "self.pet.train",
+        "Train a pet. drill = 'atk' (attack), 'def' (defense), 'spd' (speed) or 'rest' (recover "
+        "energy). Training costs 20 energy and gives 20-35 XP plus a stat boost; it can level the "
+        "pet up and unlock skills. 'target' is a pet uid, nickname or species id; empty = champion.",
+        PropertyList({Property("target", kPropertyTypeString, ""),
+                      Property("drill", kPropertyTypeString, "atk")}),
+        [this](const PropertyList& props) -> ReturnValue {
+            pet::TrainResult r =
+                TrainPet(props["target"].value<std::string>(), props["drill"].value<std::string>());
+            if (!r.ok) {
+                return std::string("{\"error\":\"") + r.error + "\"}";
+            }
+            return TrainResultJson(r);
+        });
+
+    mcp.AddTool(
+        "self.pet.open_screen",
+        "Open the pet training screen on the LCD (pick a pet, see level / stats / skills, train it "
+        "with touch buttons).",
+        PropertyList(), [this](const PropertyList&) -> ReturnValue {
+            return OpenPetScreen() ? std::string("{\"ok\":true}")
+                                   : std::string("{\"error\":\"LCD screensaver not available\"}");
+        });
+
+    mcp.AddTool(
+        "self.pet.export_fighter",
+        "Export a signed fighter JSON package for the web arena (arena_battle.html). 'target' is "
+        "a pet uid, nickname or species id; empty = champion.",
+        PropertyList({Property("target", kPropertyTypeString, "")}),
+        [this](const PropertyList& props) -> ReturnValue {
+            std::string json;
+            std::string err;
+            if (!pet::PetManager::GetInstance().ExportJson(BoardId(), BoardName(),
+                                                           props["target"].value<std::string>(),
+                                                           &json, &err)) {
+                return std::string("{\"error\":\"") + err + "\"}";
+            }
+            return json;
+        });
 }
 
 void ScreensaverManager::ProcessSerialLine(const std::string& line) {

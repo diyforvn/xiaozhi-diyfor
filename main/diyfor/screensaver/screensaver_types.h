@@ -38,6 +38,12 @@ std::vector<SpeciesInfo> GetSceneSpeciesCatalog(const std::string& scene_id);
 bool IsValidSpeciesForScene(const std::string& scene_id, const std::string& species_id);
 std::vector<std::string> ParseCsvList(const std::string& csv);
 
+// Normalises a user supplied mDNS host name: lower-case [a-z0-9-], no ".local" suffix,
+// 1..32 chars. Falls back to DIYFOR_SS_DEFAULT_MDNS_HOSTNAME when nothing valid remains.
+std::string SanitizeMdnsHostname(const std::string& raw);
+// Trims control characters and limits the board display name to 24 bytes.
+std::string SanitizeBoardName(const std::string& raw);
+
 struct ScreensaverConfig {
     bool enabled = DIYFOR_SS_DEFAULT_ENABLED;
     std::string lcd_scene =
@@ -48,6 +54,11 @@ struct ScreensaverConfig {
     bool show_clock = DIYFOR_SS_DEFAULT_SHOW_CLOCK;
     bool show_hud = DIYFOR_SS_DEFAULT_SHOW_HUD;
     bool touch_to_wake = DIYFOR_SS_DEFAULT_TOUCH_TO_WAKE;
+
+    // Network identity (Step 2). Change mdns_hostname to e.g. "xiaozhi-1" / "xiaozhi-2" so two
+    // boards on the same LAN are reachable as xiaozhi-1.local and xiaozhi-2.local.
+    std::string mdns_hostname = DIYFOR_SS_DEFAULT_MDNS_HOSTNAME;
+    std::string board_name = DIYFOR_SS_DEFAULT_BOARD_NAME;
 
     // Aquarium parameters
     std::string aq_wallpaper =

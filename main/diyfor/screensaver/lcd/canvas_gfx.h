@@ -100,6 +100,7 @@ inline void FillCircle(uint16_t* buf, int w, int h, int cx, int cy, int r, uint1
         int dx_max = static_cast<int>(std::sqrt(static_cast<float>(r2 - dy * dy)));
         int x0 = std::max(0, cx - dx_max);
         int x1 = std::min(w - 1, cx + dx_max);
+        if (x0 > x1) continue;  // ellipse row lies completely outside the buffer horizontally
         uint16_t* row = buf + y * w;
         if (alpha >= 250) {
             std::fill(row + x0, row + x1 + 1, color);
@@ -153,6 +154,7 @@ inline void FillEllipse(uint16_t* buf, int w, int h, int cx, int cy, int rx, int
         int dx_max = static_cast<int>(std::sqrt(rx2 * inside));
         int x0 = std::max(0, cx - dx_max);
         int x1 = std::min(w - 1, cx + dx_max);
+        if (x0 > x1) continue;  // row lies completely outside the buffer horizontally
         uint16_t* row = buf + y * w;
         if (alpha >= 250) {
             std::fill(row + x0, row + x1 + 1, color);

@@ -355,6 +355,7 @@ void SkyScene::Step(uint32_t dt_ms, const ScreensaverConfig& cfg) {
             if (dist < 12.0f * b.scale) {
                 seeds_[target_seed].active = false;
                 b.happy_sec = 1.0f;
+                NotifyFed(b.species_id);
             } else {
                 float spd = b.base_speed * speed_mul * 1.85f;
                 b.vx += ((dx / dist) * spd - b.vx) * std::min(1.0f, dt * 6.0f);

@@ -13,6 +13,10 @@
 #define DIYFOR_SS_DEFAULT_SHOW_HUD true
 #define DIYFOR_SS_DEFAULT_TOUCH_TO_WAKE false
 
+// Network identity (Step 2: two boards on one LAN must not share "xiaozhi.local")
+#define DIYFOR_SS_DEFAULT_MDNS_HOSTNAME "xiaozhi"
+#define DIYFOR_SS_DEFAULT_BOARD_NAME "XiaoZhi"
+
 // Aquarium defaults
 #define DIYFOR_SS_DEFAULT_AQ_WALLPAPER "tropical_reef"
 #define DIYFOR_SS_DEFAULT_AQ_FISH_COUNT 3

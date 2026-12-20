@@ -203,7 +203,67 @@ std::vector<std::string> ParseCsvList(const std::string& csv) {
     return result;
 }
 
+std::string SanitizeMdnsHostname(const std::string& raw) {
+    std::string s;
+    s.reserve(raw.size());
+    for (char c : raw) {
+        if (c >= 'A' && c <= 'Z') {
+            c = static_cast<char>(c - 'A' + 'a');
+        }
+        if ((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-') {
+            s.push_back(c);
+        } else if (c == '.' || c == '_' || c == ' ') {
+            // "xiaozhi-1.local" -> stop at the first dot; '_' and ' ' become '-'
+            if (c == '.') {
+                break;
+            }
+            s.push_back('-');
+        }
+    }
+    while (!s.empty() && s.front() == '-') {
+        s.erase(s.begin());
+    }
+    while (!s.empty() && s.back() == '-') {
+        s.pop_back();
+    }
+    if (s.size() > 32) {
+        s.resize(32);
+        while (!s.empty() && s.back() == '-') {
+            s.pop_back();
+        }
+    }
+    return s.empty() ? std::string(DIYFOR_SS_DEFAULT_MDNS_HOSTNAME) : s;
+}
+
+std::string SanitizeBoardName(const std::string& raw) {
+    std::string s;
+    for (char c : raw) {
+        if (static_cast<unsigned char>(c) >= 0x20 && c != 0x7F && c != '"' && c != '\\') {
+            s.push_back(c);
+        }
+    }
+    while (!s.empty() && s.front() == ' ') {
+        s.erase(s.begin());
+    }
+    while (!s.empty() && s.back() == ' ') {
+        s.pop_back();
+    }
+    if (s.size() > 24) {
+        s.resize(24);
+        // do not cut a UTF-8 sequence in half
+        while (!s.empty() && (static_cast<unsigned char>(s.back()) & 0xC0) == 0x80) {
+            s.pop_back();
+        }
+        if (!s.empty() && (static_cast<unsigned char>(s.back()) & 0x80)) {
+            s.pop_back();
+        }
+    }
+    return s.empty() ? std::string(DIYFOR_SS_DEFAULT_BOARD_NAME) : s;
+}
+
 void ScreensaverConfig::Clamp() {
+    mdns_hostname = SanitizeMdnsHostname(mdns_hostname);
+    board_name = SanitizeBoardName(board_name);
     idle_timeout_sec = std::clamp(idle_timeout_sec, 0, 600);
     fps = std::clamp(fps, 10, 30);
 
@@ -266,6 +326,8 @@ std::string ConfigToJson(const ScreensaverConfig& cfg) {
     cJSON_AddBoolToObject(root, "show_clock", cfg.show_clock);
     cJSON_AddBoolToObject(root, "show_hud", cfg.show_hud);
     cJSON_AddBoolToObject(root, "touch_to_wake", cfg.touch_to_wake);
+    cJSON_AddStringToObject(root, "mdns_hostname", cfg.mdns_hostname.c_str());
+    cJSON_AddStringToObject(root, "board_name", cfg.board_name.c_str());
 
     cJSON_AddStringToObject(root, "aq_wallpaper", cfg.aq_wallpaper.c_str());
     cJSON_AddNumberToObject(root, "aq_fish_count", cfg.aq_fish_count);
@@ -339,6 +401,8 @@ bool ApplyJsonToConfig(const std::string& json_str, ScreensaverConfig& cfg, std:
     read_bool("show_clock", cfg.show_clock);
     read_bool("show_hud", cfg.show_hud);
     read_bool("touch_to_wake", cfg.touch_to_wake);
+    read_str("mdns_hostname", cfg.mdns_hostname);
+    read_str("board_name", cfg.board_name);
 
     read_str("aq_wallpaper", cfg.aq_wallpaper);
     read_int("aq_fish_speed", cfg.aq_fish_speed);

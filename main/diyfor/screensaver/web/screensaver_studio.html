@@ -377,6 +377,14 @@
         <div class="toggle"><span>Hiện thanh nút tương tác</span><input type="checkbox" id="show_hud"></div>
         <div class="toggle"><span>Chạm màn hình để thoát ngay</span><input type="checkbox" id="touch_to_wake"></div>
         <div class="field">
+          <label>Tên mDNS (vd xiaozhi-1 → xiaozhi-1.local)</label>
+          <input type="text" id="mdns_hostname" maxlength="32" placeholder="xiaozhi">
+        </div>
+        <div class="field">
+          <label>Tên board (hiển thị trên Sàn Đấu)</label>
+          <input type="text" id="board_name" maxlength="24" placeholder="XiaoZhi">
+        </div>
+        <div class="field">
           <label>Thời gian chờ vào Idle <strong id="val_idle_timeout_sec">10s</strong></label>
           <input type="range" id="idle_timeout_sec" min="0" max="120" step="1">
         </div>
@@ -582,6 +590,8 @@ const DEFAULTS = {
   show_clock: true,
   show_hud: true,
   touch_to_wake: false,
+  mdns_hostname: "xiaozhi",
+  board_name: "XiaoZhi",
   aq_wallpaper: "tropical_reef",
   aq_fish_speed: 100,
   aq_seaweed_count: 6,
@@ -1135,6 +1145,10 @@ function updateSimSpeciesDropdown() {
 }
 
 function updateUiValues() {
+  ["mdns_hostname", "board_name"].forEach(k => {
+    const el = document.getElementById(k);
+    if (el && document.activeElement !== el) el.value = cfg[k] || "";
+  });
   ["enabled", "show_clock", "show_hud", "touch_to_wake", "aq_bubbles", "aq_light_rays",
    "farm_show_pond", "zoo_show_trees", "sky_show_clouds"].forEach(k => {
     document.getElementById(k).checked = !!cfg[k];
@@ -1193,6 +1207,13 @@ document.querySelectorAll(".scene-btn").forEach(b => b.addEventListener("click",
  "farm_show_pond", "zoo_show_trees", "sky_show_clouds"].forEach(k => {
   document.getElementById(k).addEventListener("change", e => {
     cfg[k] = e.target.checked;
+    updateUiValues();
+    pushConfigIfConnected();
+  });
+});
+["mdns_hostname", "board_name"].forEach(k => {
+  document.getElementById(k).addEventListener("change", e => {
+    cfg[k] = e.target.value.trim();
     updateUiValues();
     pushConfigIfConnected();
   });
@@ -1266,6 +1287,8 @@ document.getElementById("btnDownloadH").addEventListener("click", () => {
 #define DIYFOR_SS_DEFAULT_SHOW_CLOCK ${b(cfg.show_clock)}
 #define DIYFOR_SS_DEFAULT_SHOW_HUD ${b(cfg.show_hud)}
 #define DIYFOR_SS_DEFAULT_TOUCH_TO_WAKE ${b(cfg.touch_to_wake)}
+#define DIYFOR_SS_DEFAULT_MDNS_HOSTNAME "${cfg.mdns_hostname || "xiaozhi"}"
+#define DIYFOR_SS_DEFAULT_BOARD_NAME "${cfg.board_name || "XiaoZhi"}"
 
 #define DIYFOR_SS_DEFAULT_AQ_WALLPAPER "${cfg.aq_wallpaper}"
 #define DIYFOR_SS_DEFAULT_AQ_FISH_COUNT ${cfg.aq_species.length}

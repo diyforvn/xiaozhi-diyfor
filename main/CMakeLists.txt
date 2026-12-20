@@ -1041,6 +1041,12 @@ if(CONFIG_DIYFOR_SCREENSAVER_ENABLE)
         "diyfor/screensaver/lcd/farm_scene.cc"
         "diyfor/screensaver/lcd/zoo_scene.cc"
         "diyfor/screensaver/lcd/sky_scene.cc"
+        "diyfor/screensaver/pet/pet_types.cc"
+        "diyfor/screensaver/pet/pet_manager.cc"
+        "diyfor/screensaver/pet/pet_fx.cc"
+        "diyfor/screensaver/pet/pet_sprite.cc"
+        "diyfor/screensaver/pet/pet_ui.cc"
+        "diyfor/screensaver/pet/battle_session.cc"
         "diyfor/screensaver/oled/oled_screensaver.cc"
     )
     list(APPEND INCLUDE_DIRS "diyfor/screensaver")
@@ -1269,7 +1275,7 @@ endif()
 set(MAIN_PRIV_REQUIRES_EXTRA "")
 list(APPEND MAIN_PRIV_REQUIRES_EXTRA ${DIYFOR_PRIV_REQUIRES_EXTRA})
 if(CONFIG_DIYFOR_SCREENSAVER_ENABLE)
-    list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server espressif__mdns)
+    list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_http_server espressif__mdns mbedtls)
 endif()
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_ROBOT_BASE_ENABLE)
     list(APPEND MAIN_PRIV_REQUIRES_EXTRA esp_driver_ledc)
