@@ -27,3 +27,5 @@ Video demo chức năng nhắc lịch, hẹn giờ: https://youtu.be/ffegAZQsGrY
 Video demo tạo màn hình chờ tương tác trên LCD: https://youtu.be/gfByusM1w5o
 
 Video demo game Pet Battle trên LCD: https://youtu.be/-ZrYFTD4g7c
+
+Video demo dual Screen: https://youtu.be/M-Mmv9ReiZY
