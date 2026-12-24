@@ -1,0 +1,242 @@
+# DIYfor dual-screen mode.
+#
+# Sourced from main/Kconfig.projbuild (inside the "DIYFOR" menu) with:
+#     rsource "diyfor/dual_screen/Kconfig.dual_screen"
+#
+# Everything here is inert unless DIYFOR_DUAL_SCREEN_ENABLE=y.
+
+menu "DIYfor Dual Screen (2 displays)"
+
+    config DIYFOR_DUAL_SCREEN_ENABLE
+        bool "Enable dual-screen mode"
+        depends on !USE_EMOTE_MESSAGE_STYLE
+        default n
+        help
+            Disabled: firmware behaves exactly as before (single display).
+
+            Enabled: the display created by the selected board stays the PRIMARY
+            screen (robot face, emotions, multimedia, screensavers ...). A second,
+            TEXT-ONLY screen is added next to it and shows the conversation, the
+            status line, notifications and the device IP. It never shows images,
+            emoji or entertainment content.
+
+            The primary screen can be OLED or LCD (chosen by the board / its own
+            menu). The secondary screen type is chosen below, so all four
+            combinations OLED+OLED, OLED+LCD, LCD+OLED and LCD+LCD are possible as
+            long as the free GPIOs / buses of the board allow it.
+
+    if DIYFOR_DUAL_SCREEN_ENABLE
+
+        choice DIYFOR_DUAL_SECONDARY_TYPE
+            prompt "Secondary (text) screen type"
+            default DIYFOR_DUAL_SECONDARY_OLED
+
+            config DIYFOR_DUAL_SECONDARY_OLED
+                bool "OLED (I2C, monochrome)"
+
+            config DIYFOR_DUAL_SECONDARY_LCD
+                bool "LCD (SPI, colour)"
+        endchoice
+
+        config DIYFOR_DUAL_HIDE_PRIMARY_CHAT
+            bool "Hide chat text on the primary screen"
+            default y
+            help
+                The conversation is shown on the secondary screen only, so the primary
+                screen keeps its space for the face / multimedia. Turn this off to show
+                the chat text on BOTH screens.
+
+        config DIYFOR_DUAL_KEEP_CHAT_ON_CLEAR
+            bool "Keep last conversation visible after returning to standby"
+            default y
+            help
+                The application clears the chat when it goes back to standby. With this
+                option the secondary screen keeps the last conversation until the next
+                message arrives, then starts a fresh list.
+
+        config DIYFOR_DUAL_MAX_MESSAGES
+            int "Max messages kept on the secondary screen"
+            range 2 12
+            default 6
+
+        # ------------------------------------------------------------------ OLED
+        if DIYFOR_DUAL_SECONDARY_OLED
+
+            choice DIYFOR_DUAL_OLED_TYPE
+                prompt "Secondary OLED controller"
+                default DIYFOR_DUAL_OLED_SSD1306_128X64
+
+                config DIYFOR_DUAL_OLED_SSD1306_128X32
+                    bool "SSD1306 128*32"
+                config DIYFOR_DUAL_OLED_SSD1306_128X64
+                    bool "SSD1306 128*64"
+                config DIYFOR_DUAL_OLED_SH1106_128X64
+                    bool "SH1106 128*64"
+            endchoice
+
+            config DIYFOR_DUAL_OLED_I2C_PORT
+                int "I2C port"
+                range 0 1
+                default 0
+                help
+                    If this port was already initialised by the board (for example the
+                    primary OLED bus) the existing bus is REUSED and the SDA/SCL pins
+                    below are ignored. In that case the secondary OLED must use a
+                    different I2C address than the primary one.
+
+            config DIYFOR_DUAL_OLED_I2C_SDA
+                int "I2C SDA GPIO (-1 = reuse an already initialised bus)"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_OLED_I2C_SCL
+                int "I2C SCL GPIO (-1 = reuse an already initialised bus)"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_OLED_I2C_ADDR
+                hex "I2C address"
+                range 0x08 0x77
+                default 0x3D
+                help
+                    Typical OLED modules answer on 0x3C or 0x3D. When both OLEDs share
+                    one bus, set the secondary one to the other address.
+
+            config DIYFOR_DUAL_OLED_MIRROR_X
+                bool "Mirror X"
+                default n if DIYFOR_DUAL_OLED_SH1106_128X64
+                default y
+
+            config DIYFOR_DUAL_OLED_MIRROR_Y
+                bool "Mirror Y"
+                default n if DIYFOR_DUAL_OLED_SH1106_128X64
+                default y
+
+            config DIYFOR_DUAL_OLED_INVERT
+                bool "Invert colours"
+                default y if DIYFOR_DUAL_OLED_SH1106_128X64
+                default n
+                help
+                    The primary SH1106 path of this project forces display-invert; this
+                    default follows it. Flip it if the secondary OLED looks inverted.
+        endif
+
+        # ------------------------------------------------------------------- LCD
+        if DIYFOR_DUAL_SECONDARY_LCD
+
+            choice DIYFOR_DUAL_LCD_DRIVER
+                prompt "Secondary LCD controller"
+                default DIYFOR_DUAL_LCD_ST7789
+
+                config DIYFOR_DUAL_LCD_ST7789
+                    bool "ST7789"
+                config DIYFOR_DUAL_LCD_ILI9341
+                    bool "ILI9341"
+                config DIYFOR_DUAL_LCD_GC9A01
+                    bool "GC9A01 (round)"
+            endchoice
+
+            config DIYFOR_DUAL_LCD_WIDTH
+                int "Width in pixels (after swap XY)"
+                range 32 480
+                default 320
+
+            config DIYFOR_DUAL_LCD_HEIGHT
+                int "Height in pixels (after swap XY)"
+                range 32 480
+                default 240
+
+            config DIYFOR_DUAL_LCD_OFFSET_X
+                int "Offset X"
+                range 0 100
+                default 0
+
+            config DIYFOR_DUAL_LCD_OFFSET_Y
+                int "Offset Y"
+                range 0 100
+                default 0
+
+            config DIYFOR_DUAL_LCD_SWAP_XY
+                bool "Swap XY"
+                default y
+
+            config DIYFOR_DUAL_LCD_MIRROR_X
+                bool "Mirror X"
+                default n
+
+            config DIYFOR_DUAL_LCD_MIRROR_Y
+                bool "Mirror Y"
+                default y
+
+            config DIYFOR_DUAL_LCD_INVERT
+                bool "Invert colours"
+                default n
+
+            config DIYFOR_DUAL_LCD_BGR
+                bool "BGR colour order"
+                default n
+
+            config DIYFOR_DUAL_LCD_SPI_MODE
+                int "SPI mode"
+                range 0 3
+                default 0
+
+            config DIYFOR_DUAL_LCD_SPI_MHZ
+                int "SPI clock (MHz)"
+                range 1 80
+                default 20
+
+            config DIYFOR_DUAL_LCD_SPI_HOST
+                int "SPI host (1 = SPI2, 2 = SPI3)"
+                range 1 2
+                default 1
+                help
+                    If the primary LCD already owns this host with the same MOSI/CLK
+                    pins the bus is SHARED (only CS/DC/RST must differ). Otherwise use
+                    the other host with its own pins.
+
+            config DIYFOR_DUAL_LCD_PIN_MOSI
+                int "MOSI GPIO"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_PIN_CLK
+                int "SCLK GPIO"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_PIN_CS
+                int "CS GPIO"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_PIN_DC
+                int "DC GPIO"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_PIN_RST
+                int "RST GPIO (-1 = not connected)"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_PIN_BL
+                int "Backlight GPIO (-1 = always on / not controlled)"
+                range -1 48
+                default -1
+
+            config DIYFOR_DUAL_LCD_BL_ACTIVE_HIGH
+                bool "Backlight is active HIGH"
+                default y
+
+            config DIYFOR_DUAL_LCD_USE_PRIMARY_FONT
+                bool "Use the primary screen text font when it is an LVGL screen"
+                default y
+                help
+                    Follows the font of the primary display (so characters loaded from
+                    the assets partition, e.g. Vietnamese, also appear here). Turn off
+                    to always use the small built-in font.
+        endif
+
+    endif # DIYFOR_DUAL_SCREEN_ENABLE
+endmenu

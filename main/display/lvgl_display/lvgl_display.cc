@@ -15,6 +15,10 @@
 #include "lvgl_theme.h"
 #include "settings.h"
 
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+#include "diyfor/dual_screen/dual_screen.h"
+#endif
+
 #define TAG "Display"
 
 LvglDisplay::LvglDisplay() {
@@ -212,6 +216,9 @@ LvglDisplay::~LvglDisplay() {
 }
 
 void LvglDisplay::SetStatus(const char* status) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetStatus(status);
+#endif
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetStatus('%s') called before SetupUI() - message will be lost!", status);
     }
@@ -237,6 +244,9 @@ void LvglDisplay::ShowNotification(const std::string& notification, int duration
 }
 
 void LvglDisplay::ShowNotification(const char* notification, int duration_ms) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::ShowNotification(notification, duration_ms);
+#endif
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "ShowNotification('%s') called before SetupUI() - message will be lost!",
                  notification);

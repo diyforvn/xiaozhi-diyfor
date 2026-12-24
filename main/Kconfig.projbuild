@@ -1509,6 +1509,8 @@ menu "DIYfor Screensavers (LCD / OLED)"
             uses the local network and does not require this option.
 endmenu
 
+rsource "diyfor/dual_screen/Kconfig.dual_screen"
+
 menu "DIYfor XZ M LCD Touch"
     depends on BOARD_TYPE_DIYFOR_XZ_M && DIYFOR_XZ_M_DISPLAY_LCD
 

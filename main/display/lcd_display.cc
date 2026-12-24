@@ -18,6 +18,10 @@
 
 #include "board.h"
 
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+#include "diyfor/dual_screen/dual_screen.h"
+#endif
+
 #define TAG "LcdDisplay"
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
@@ -648,6 +652,9 @@ void LcdDisplay::SetupUI() {
 #define MAX_MESSAGES 20
 #endif
 void LcdDisplay::SetChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetChatMessage(role, content);
+#endif
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!",
                  role, content);
@@ -940,6 +947,9 @@ void LcdDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
 }
 
 void LcdDisplay::RemoveChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::RemoveChatMessage(role, content);
+#endif
     DisplayLockGuard lock(this);
     if (content_ == nullptr || role == nullptr || content == nullptr) {
         return;
@@ -972,6 +982,9 @@ void LcdDisplay::RemoveChatMessage(const char* role, const char* content) {
 }
 
 void LcdDisplay::ClearChatMessages() {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::ClearChatMessages();
+#endif
     DisplayLockGuard lock(this);
     if (content_ == nullptr) {
         return;
@@ -1221,6 +1234,9 @@ void LcdDisplay::SetPreviewImage(std::unique_ptr<LvglImage> image) {
 }
 
 void LcdDisplay::SetChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetChatMessage(role, content);
+#endif
     if (!setup_ui_called_) {
         ESP_LOGW(TAG, "SetChatMessage('%s', '%s') called before SetupUI() - message will be lost!",
                  role, content);
@@ -1255,6 +1271,9 @@ void LcdDisplay::SetChatMessage(const char* role, const char* content) {
 }
 
 void LcdDisplay::RemoveChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::RemoveChatMessage(role, content);
+#endif
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr || content == nullptr ||
         strcmp(lv_label_get_text(chat_message_label_), content) != 0) {
@@ -1269,6 +1288,9 @@ void LcdDisplay::RemoveChatMessage(const char* role, const char* content) {
 }
 
 void LcdDisplay::ClearChatMessages() {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::ClearChatMessages();
+#endif
     DisplayLockGuard lock(this);
     // In non-wechat mode, just clear the chat message label and hide the bar
     if (chat_message_label_ != nullptr) {

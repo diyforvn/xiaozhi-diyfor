@@ -1051,6 +1051,9 @@ if(CONFIG_DIYFOR_SCREENSAVER_ENABLE)
     )
     list(APPEND INCLUDE_DIRS "diyfor/screensaver")
 endif()
+if(CONFIG_DIYFOR_DUAL_SCREEN_ENABLE)
+    list(APPEND SOURCES "diyfor/dual_screen/dual_screen.cc")
+endif()
 if(CONFIG_BOARD_TYPE_DIYFOR_XZ_M AND CONFIG_DIYFOR_AUTOMATION_ENABLE)
     list(APPEND SOURCES
         "diyfor/automation/automation_integration.cc"

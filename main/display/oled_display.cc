@@ -13,6 +13,10 @@
 #include <material_symbols.h>
 #include <noto_emoji.h>
 
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+#include "diyfor/dual_screen/dual_screen.h"
+#endif
+
 #define TAG "OledDisplay"
 
 LV_FONT_DECLARE(BUILTIN_TEXT_FONT);
@@ -147,6 +151,12 @@ bool OledDisplay::Lock(int timeout_ms) { return lvgl_port_lock(timeout_ms); }
 void OledDisplay::Unlock() { lvgl_port_unlock(); }
 
 void OledDisplay::SetChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetChatMessage(role, content);
+    if (dual_screen::PrimaryChatHidden()) {
+        return;  // chat text lives on the secondary screen
+    }
+#endif
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr) {
         return;
@@ -170,6 +180,9 @@ void OledDisplay::SetChatMessage(const char* role, const char* content) {
 }
 
 void OledDisplay::RemoveChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::RemoveChatMessage(role, content);
+#endif
     DisplayLockGuard lock(this);
     if (chat_message_label_ == nullptr || content == nullptr) {
         return;

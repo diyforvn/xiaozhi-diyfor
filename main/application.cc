@@ -29,6 +29,10 @@
 #include <cstring>
 #include <limits>
 
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+#include "diyfor/dual_screen/dual_screen.h"
+#endif
+
 #define TAG "Application"
 
 namespace {
@@ -92,6 +96,9 @@ void Application::Initialize() {
     // Setup the display
     auto display = board.GetDisplay();
     display->SetupUI();
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::Init();  // secondary text screen; no-op logic when the option is off
+#endif
     // Print board name/version info
     display->SetChatMessage("system", SystemInfo::GetUserAgent().c_str());
 

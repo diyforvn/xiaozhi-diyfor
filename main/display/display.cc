@@ -11,6 +11,10 @@
 #include "lvgl_display/lvgl_image.h"
 #include "settings.h"
 
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+#include "diyfor/dual_screen/dual_screen.h"
+#endif
+
 #define TAG "Display"
 
 Display::Display() {}
@@ -19,13 +23,21 @@ Display::~Display() {}
 
 void Display::SetPreviewImage(std::unique_ptr<LvglImage> image) {}
 
-void Display::SetStatus(const char* status) { ESP_LOGW(TAG, "SetStatus: %s", status); }
+void Display::SetStatus(const char* status) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetStatus(status);
+#endif
+    ESP_LOGW(TAG, "SetStatus: %s", status);
+}
 
 void Display::ShowNotification(const std::string& notification, int duration_ms) {
     ShowNotification(notification.c_str(), duration_ms);
 }
 
 void Display::ShowNotification(const char* notification, int duration_ms) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::ShowNotification(notification, duration_ms);
+#endif
     ESP_LOGW(TAG, "ShowNotification: %s", notification);
 }
 
@@ -38,11 +50,17 @@ bool Display::SetEmotion(const char* emotion) {
 }
 
 void Display::SetChatMessage(const char* role, const char* content) {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::SetChatMessage(role, content);
+#endif
     ESP_LOGW(TAG, "Role:%s", role);
     ESP_LOGW(TAG, "     %s", content);
 }
 
 void Display::ClearChatMessages() {
+#ifdef CONFIG_DIYFOR_DUAL_SCREEN_ENABLE
+    dual_screen::ClearChatMessages();
+#endif
     // Default empty implementation, override in subclasses if needed
 }
 
